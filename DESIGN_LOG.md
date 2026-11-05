@@ -528,3 +528,225 @@ lower trend gain, longer window, larger noise share), not a Phase 2 bug.
 * Order size is fixed (10 shares, capped by budget); no size heterogeneity.
 * Trend-followers share one window length; Chiarella and Iori (2002) draw
   heterogeneous horizons. Listed as an extension.
+
+---
+
+### Phase 3 decisions approved by Gerald on 2026-11-05
+
+Presented as options after Phase 2 and fixed by Gerald before any Phase 3
+code was written. Each is implemented and detailed in sections 3.1 to 3.10.
+
+0. **Fix first: per-agent momentum windows.** Replace the single one-day
+   trend window with per-agent horizons `L_i ~ U{1, ..., L_max}` days
+   drawn once at initialisation; `L_max` starts at 20 and is a calibration
+   parameter. Rerun the five-seed table and check `|lag-1 return AC| < 0.05`
+   and undefined mid `< 2%` before calibrating.
+1. **Run length and burn-in.** 2,100 days per run; discard the first 100,
+   analyse the remaining 2,000 (about eight trading years). Appendix check
+   with burn-ins of 50 and 250.
+2. **Crash definition.** Primary: peak-to-trough drawdown of at least 15%
+   within any 20-trading-day window; robustness at 10% and 20%; overlapping
+   episodes count once; maximum drawdown over the full 2,000 analysed days.
+3. **Real data.** S&P 500 daily, 1 Jan 1990 to 31 Dec 2025, columns `Date`
+   and `Adj Close`, log returns; US data only.
+4. **Calibration.** Method of simulated moments, identity-weighted objective
+   on standardised moment gaps; coarse grid then Nelder-Mead from the best
+   grid point; each evaluation averages 20 seeds with common random
+   numbers. Targets: daily volatility, excess kurtosis, lag-1 return
+   autocorrelation, `|r|` autocorrelation at lags 1, 5, 10, 20. Free
+   parameters: `g_f`, `g_c`, `sigma_n`, `L_max`; everything else fixed at
+   the baseline (50 / 50 / 100, `k_max = 0.03`). Held out: Hill tail index
+   (top 5% of `|r|`) and `|r|` autocorrelation decay to lag 50.
+5. **Cost basis.** Endowed shares get the initial fundamental `f_0`.
+6. **Headline experiment (Phase 4).** How does the share of trend-followers
+   affect crash frequency and severity? 200 agents, fundamentalist to
+   noise ratio 1:2, trend-follower share 0% to 40% in 5% steps, 50 seeds
+   per step, calibrated parameters. Outcomes: crashes per 1,000 days, mean
+   and maximum drawdown, excess kurtosis, volatility clustering.
+
+---
+
+## 2026-11-05 - Phase 3: metrics, real data and calibration
+
+Files: `metrics.py`, `calibration.py`, `data/sp500_daily.csv`,
+`data/README.md`, `config.yaml` (blocks `analysis`, `calibration`; new keys
+`agents.trend_follower.max_window_days`, `agents.endowment_cost_basis`),
+`agents.py` and `market.py` (per-agent windows, cost basis), `results/`
+(all tables named below), `tests/test_metrics.py`,
+`tests/test_calibration.py`.
+
+### 3.1 Per-agent trend-follower horizons
+
+* **Decision.** Each trend-follower `i` draws `L_i ~ U{1, ..., L_max}` days
+  once at the start of a run from the run's seeded generator and uses the
+  simple moving average of the last `L_i * ticks_per_day` reference prices
+  (all of them while fewer exist). `L_max` is `agents.trend_follower.
+  max_window_days`. The market keeps a prefix sum of reference prices so
+  any window costs O(1) per activation; a window of 1 day reproduces the
+  Phase 2 rule exactly.
+* **Alternatives.** One shared window (Phase 2); horizons drawn from a
+  continuous or log-uniform distribution; horizons re-drawn each day.
+* **Why.** Chiarella and Iori (2002) draw each chartist's horizon uniformly
+  from `{1, ..., L_max}`; a discrete uniform in days is the natural unit
+  here because the moving average is over ticks within days. Drawing once
+  keeps an agent's type stable, which Phase 4's treatment (share of
+  trend-followers) needs. Approved by Gerald as the "fix first" item.
+* **Basis.** Source (Chiarella and Iori 2002).
+* **Finding.** The fix did *not* remove the positive lag-1 autocorrelation
+  of daily returns: the five-seed table at the Phase 2 placeholders with
+  `L_max = 20` gives `ac_r_1 = +0.41` (`results/five_seed_window_fix.csv`),
+  against `+0.35` with the one-day window. The diagnostic in
+  `results/ac1_diagnostic.csv` (three seeds, 600 analysed days each)
+  locates the cause: with *no* trend-followers at all (`g_c = 0`) the
+  autocorrelation is still `+0.38`, and it falls monotonically as the
+  fundamentalists' gain rises (`+0.24` at `g_f = 0.5`, `+0.15` at 1,
+  `+0.07` at 2, `-0.04` at 5) or as the fundamental's volatility falls
+  (`+0.11` at half the baseline volatility, `-0.46` at zero, where only
+  bid-ask bounce and mean reversion remain). The mechanism is slow price
+  discovery: a fundamental shock is impounded over several days because
+  each fundamentalist order moves the price only a fraction `g_f` of the
+  gap, and the book is full of noise-trader quotes anchored on the stale
+  reference price that must be traded through first. The Phase 2 diagnosis
+  (the one-day window) was therefore wrong as the *main* cause, although
+  heterogeneous horizons remain the right specification. Consequence: the
+  pre-calibration gate `|ac_r_1| < 0.05` is not met by the fix alone; it
+  is left to the calibration, which targets that moment and has `g_f`
+  free. The undefined-mid gate (`0.6%` of ticks) is met.
+
+### 3.2 Cost basis of the endowment
+
+* **Decision.** Endowed shares carry `avg_cost = f_0` (config
+  `agents.endowment_cost_basis: fundamental`; `zero` restores Phase 2).
+  Later purchases average into it as before.
+* **Why.** Phase 4's loss-averse agents evaluate gains and losses against
+  their purchase price (Kahneman and Tversky 1979); endowed shares valued
+  at zero would put every holder deep in the gain region from day one and
+  mute loss aversion for a long burn-in. `f_0` is the price at which the
+  market opens, so it is the natural "price paid". Approved by Gerald.
+* **Basis.** Modelling assumption.
+
+### 3.3 Returns, run length and burn-in
+
+* **Decision.** Daily log returns of closes, `r_t = log(P_t / P_{t-1})`. A
+  run is 2,100 days; the first 100 are discarded and 2,000 analysed
+  (`analysis.n_days`, `analysis.burn_in_days`). Days without a defined
+  close (none occur at the baseline) are forward-filled.
+* **Alternatives.** Simple returns; longer or shorter burn-in; burn-in
+  inside `market.py` (listed as an extension).
+* **Why.** 2,000 days is about eight trading years: long enough for a
+  kurtosis and a crash count per run to be meaningful, short enough for 50
+  seeds per configuration. 100 days is well past the point where the book
+  has filled and every trend-follower's longest window (`L_max` days) is
+  complete. The appendix check (`results/burn_in_check.csv`) reports the
+  key moments for burn-ins of 50, 100 and 250 days on the same runs.
+* **Basis.** Modelling assumption, approved by Gerald.
+
+### 3.4 Stylised-fact statistics
+
+* **Decision.** Volatility: sample standard deviation of `r`. Excess
+  kurtosis: unbiased fourth standardised moment minus 3 (SciPy). Return
+  autocorrelation at lag 1 and absolute-return autocorrelation at lags 1 to
+  50, with the standard full-sample estimator `sum (x_t - m)(x_{t+k} - m) /
+  sum (x_t - m)^2`. Hill tail index on the largest 5% of `|r|`:
+  `alpha = k / sum_{i<=k} log(x_(i) / x_(k+1))`.
+* **Why.** These are the facts Cont (2001) lists as universal: absence of
+  linear autocorrelation, heavy tails (tail index around 3), volatility
+  clustering with slow decay. Lux and Marchesi (1999) use the same set to
+  judge their model. The Hill estimator and lags beyond 20 are held out of
+  the calibration so that the paper can report an out-of-sample check.
+* **Basis.** Source (Cont 2001).
+
+### 3.5 Crash definition and drawdowns
+
+* **Decision.** For every window of 20 trading days, the largest fall from
+  the window's running peak is computed; a window qualifies if that fall is
+  at least 15%. Qualifying window starts fewer than 20 days apart overlap
+  and are merged into one episode, whose severity is the largest
+  within-window fall among its windows. Reported: number of crashes,
+  crashes per 1,000 days, mean and worst episode drawdown; the same at 10%
+  and 20% thresholds. Maximum drawdown is the largest fall from the running
+  peak over all 2,000 analysed days, whatever its duration.
+* **Alternatives.** A single-day return below a threshold (misses
+  multi-day falls); a fall below a long moving average; fixed calendar
+  blocks (would split one fall across two blocks).
+* **Why.** Peak-to-trough within a fixed horizon is what a reader means by
+  a crash, the horizon separates it from a slow bear market (which max
+  drawdown captures instead), and merging prevents one event being counted
+  on each of the days it spans. On the S&P 500 sample the definition finds
+  7 crashes in 36 years (September 2001, July 2002, October 2008, March
+  2009, August 2011, December 2018, March 2020), 0.77 per 1,000 days, with
+  maximum drawdown 56.8% (October 2007 to March 2009). At 10% it finds 23
+  (adding, among others, August 1990, October 1997, August 1998, April
+  2000, May 2010, August 2015, June and September 2022, April 2025); at
+  20% only October 2008, March 2009 and March 2020. These are the events
+  a reader would list. Approved by Gerald.
+* **Basis.** Modelling assumption.
+
+### 3.6 Real data
+
+* **Decision.** S&P 500 daily closes, 2 January 1990 to 31 December 2025
+  (9,067 days), stored in `data/sp500_daily.csv` with columns `Date` and
+  `Adj Close` (for the price index the adjusted close equals the close).
+  Provenance and the cross-checks against two independent copies are in
+  `data/README.md`. `metrics.load_index_csv` validates the file (sorted,
+  no duplicate dates, positive prices) and adds log returns.
+* **Why.** Gerald's specification. The moments over this sample are:
+  volatility 1.14% per day, excess kurtosis 10.9, lag-1 autocorrelation
+  -0.08, `|r|` autocorrelation 0.28 / 0.33 / 0.28 / 0.22 at lags 1 / 5 /
+  10 / 20, Hill tail index 2.92 (`results/real_moments.csv`).
+* **Basis.** Data.
+
+### 3.7 Calibration objective
+
+* **Decision.** Method of simulated moments: `J(theta) = sum_m ((m_sim -
+  m_real) / se_m)^2`, with `m_sim` the mean over 20 seeds (seeds 0 to 19
+  for every `theta`, so differences between candidates are not swamped by
+  simulation noise) of the seven target moments, and `se_m` the standard
+  error of the real moment from a moving-block bootstrap of the real
+  returns (block length 50 days, 500 replications, Künsch 1989). The
+  standard errors are: volatility 0.0007, kurtosis 2.7, `ac_r_1` 0.026,
+  `ac_abs` 0.045 / 0.046 / 0.033 / 0.028.
+* **Penalty.** `1000 * ((u - 0.02) / 0.02)^2` is added when the mean
+  undefined-mid fraction `u` exceeds 2%, Gerald's liquidity condition from
+  Phase 1. Without it the probe runs showed the optimiser rewarded
+  parameter sets with aggressive trend-followers that empty one side of
+  the book for over half the day (`results/ac1_diagnostic.csv`, last row:
+  52% undefined). This is a feasibility constraint, not a target.
+* **Alternatives.** Optimal weighting by the inverse bootstrap covariance
+  (Duffie and Singleton 1993) rewards the fit of moments measured most
+  precisely and is harder to explain; scaling gaps by the moment's own
+  size fails for the near-zero autocorrelation; equal raw weights would
+  let kurtosis (order 10) dominate the autocorrelations (order 0.1).
+* **Why.** Dividing by the bootstrap standard error puts every gap in the
+  same units ("how many standard errors away"), which is what an
+  identity-weighted objective on standardised gaps means; the diagonal
+  weighting was Gerald's choice.
+* **Basis.** Source for the method (Duffie and Singleton 1993; Franke and
+  Westerhoff 2012 apply it to a Lux-Marchesi-type model); modelling
+  assumption for the diagonal weighting and penalty.
+
+### 3.8 Search: grid then Nelder-Mead
+
+* **Decision.** Grid over `g_f in {0.1, 0.5, 2}`, `g_c in {0.05, 0.2, 0.5}`,
+  `sigma_n in {0.005, 0.01, 0.02}`, `L_max in {5, 20, 40}` (81 points, 20
+  seeds of 2,100 days each). Nelder-Mead (SciPy) from the best grid point,
+  in coordinates `(log g_f, log g_c, log sigma_n, L_max)` with initial
+  steps `(0.5, 0.5, 0.3, 5)`, at most 80 evaluations, `L_max` rounded to an
+  integer inside the objective. The best point along the whole trace is
+  taken, not the simplex centroid.
+* **Why.** The objective has no gradient and is piecewise constant in
+  `L_max`; the grid guards against the simplex starting in the wrong
+  basin. Log coordinates keep the scales positive and make a step mean a
+  proportional change. Approved by Gerald.
+* **Basis.** Software convention.
+
+### 3.9 Reporting
+
+`calibration.py --stage report` runs the calibrated baseline for the 20
+calibration seeds and writes: `results/baseline_moments_by_seed.csv`,
+`results/moments_comparison.csv` (real, standard error, simulated mean and
+spread, standardised gap, for target, validation and descriptive crash
+statistics), `results/burn_in_check.csv`, `results/validation_abs_acf.csv`
+and the figure `results/validation_abs_acf.png` (absolute-return
+autocorrelation to lag 50, real versus model). `metrics.py` is also a
+command-line tool for per-seed tables.
