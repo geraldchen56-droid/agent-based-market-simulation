@@ -55,8 +55,9 @@ agents:
   fundamentalist:
     count: 50
     # Expected log return = reversion_gain * log(fundamental / reference).
-    # Calibrated in Phase 3 (results/calibration_result.json).
-    reversion_gain: 2.0946
+    # Calibrated in Phase 3b, 2026-11-06 (results/calibration_result.json,
+    # DESIGN_LOG 3b.5).
+    reversion_gain: 1.03086
     # Limit price is the expected price shaded by k ~ U(0, spread_k_max):
     # buys at expected * (1 - k), sells at expected * (1 + k).
     spread_k_max: 0.01
@@ -66,15 +67,17 @@ agents:
     # Expected log return = trend_gain * log(reference / moving average of
     # the last L_i * ticks_per_day reference prices), where each
     # trend-follower draws its own horizon L_i ~ U{1, ..., max_window_days}
-    # once at the start of a run. Both calibrated in Phase 3.
-    trend_gain: 0.117968
-    max_window_days: 45
+    # once at the start of a run. Both calibrated in Phase 3b; the search
+    # ended at the lower bound max_window_days = 1, so every trend-follower
+    # uses a one-day window (DESIGN_LOG 3b.5).
+    trend_gain: 0.205355
+    max_window_days: 1
     spread_k_max: 0.01
 
   noise_trader:
     count: 100
-    # Expected log return ~ Normal(0, return_std). Calibrated in Phase 3.
-    return_std: 0.00632549
+    # Expected log return ~ Normal(0, return_std). Calibrated in Phase 3b.
+    return_std: 0.0125333
     # Wider shading than the other types so noise traders mostly rest on the
     # book and supply liquidity.
     spread_k_max: 0.03

@@ -977,7 +977,73 @@ crash counts by block reproduce the Phase 4 pattern (60%: 9.1, 3.3, 0.6,
   are dominated by the first few hundred days before the trend-followers
   are wiped out.
 
-Recommendation and the decision taken: see PROGRESS, "Flags for Gerald".
+*Decision (Gerald, 2026-11-06).* Shorter runs with more seeds: 600 days
+(100 burn-in, 500 analysed), 80 seeds per calibration evaluation (was 20)
+and 400 per experiment level (was 100), so the analysed days per
+configuration are unchanged. Every run now also records each type's share
+of wealth at the end of the burn-in and at the end of the run
+(`experiments.wealth_shares`), so the paper can report the wealth share
+next to the headcount share. Changes Phase 3 decision 1.
+
+### 3b.5 Recalibration under the half-day noise lifetime and 600-day runs (2026-11-06)
+
+*Set-up.* Same method as 3.7-3.8 (identity-weighted MSM, grid then
+Nelder-Mead, undefined-mid penalty), with the 600-day runs and 80 seeds of
+3b.4. The real targets are the saved `results/real_moments.json` (identical
+to Phase 3; the S&P 500 CSV is not in the repository, so the `real` stage
+was not rerun). Grid: 81 points, 80 minutes on two cores. Nelder-Mead: 80
+evaluations, 79 minutes; it stopped at the evaluation limit rather than the
+tolerance, but the last 30 evaluations all sit between J = 202 and 219 within
+a small region (`g_f` 0.92-1.12, `g_c` 0.19-0.22, `sigma_n` 0.012-0.014, `L_max` 1), so a longer search would not move the parameters
+materially.
+
+*Result* (`results/calibration_result.json`, now in `config.yaml`):
+
+| Parameter | Phase 3 | Phase 3b |
+|---|---|---|
+| `g_f` (reversion gain) | 2.095 | 1.031 |
+| `g_c` (trend gain) | 0.118 | 0.205 |
+| `sigma_n` (noise return sd) | 0.00633 | 0.0125 |
+| `L_max` (days) | 45 | **1** (lower bound) |
+| J | 287 | 202 |
+| Undefined mid | 1.2% | 1.4% |
+
+Best grid point: `g_f = 0.5, g_c = 0.05, sigma_n = 0.02, L_max = 5`,
+J = 307.
+
+*Fit* (80 seeds, `results/moments_comparison.csv`; gap in bootstrap
+standard errors of the real moment, Phase 3 in brackets): volatility
+0.0142 vs 0.0114, +4.0 (+2.9); excess kurtosis 4.9 vs 10.9, -2.2 (-0.9);
+`ac_r_1` -0.032 vs -0.079, +1.8 (+15.0); `ac_abs_1` 0.14 vs 0.28, -3.0
+(+0.2); `ac_abs_5/10/20` 0.009 / 0.012 / 0.006 vs 0.33 / 0.28 / 0.22,
+-7.0 / -8.1 / -7.5 (-3.8 / -4.5 / -4.9). Held out: Hill index 3.20 vs 2.92,
++1.0; `ac_abs` at lags 30-50 is zero against 0.14-0.17. Crashes: 0.43 per
+1,000 days (S&P 500 0.77); mean maximum drawdown over 500 days 0.25. The
+target moments barely move with the burn-in (50, 100, 250 days;
+`burn_in_check.csv`).
+
+*What it says.*
+
+1. The return autocorrelation, the worst moment in Phase 3 (+15 SE), is now
+   inside 2 SE. The half-day noise lifetime did what it was meant to do.
+2. The fit bought that by giving up volatility clustering: beyond lag 1 the
+   autocorrelation of absolute returns is zero. In Phase 3 the long
+   trend-follower horizons carried the clustering and also the spurious
+   return autocorrelation; the objective now prefers to drop both.
+3. **`L_max` ended at its lower bound of 1**, so every trend-follower
+   reacts to the deviation of the price from its own one-day average.
+   The search wanted even shorter horizons. The trend-followers in the
+   calibrated market are short-horizon momentum traders, not the
+   multi-week trend-followers of Phase 3; the paper has to describe them
+   that way, and the loss-averse treatment in Phase 5 inherits the one-day
+   signal. This is a modelling consequence Gerald should look at before
+   Phase 6 (PROGRESS, flags): the alternatives are to accept it, to fix
+   `L_max` from the literature and calibrate the other three, or to add
+   clustering at lags 5-20 more weight.
+4. The model now crashes less often than the S&P 500 at the baseline
+   (0.43 vs 0.77 per 1,000 days), where Phase 3's crashed more (3.6).
+
+Archive: the Phase 3 calibration files are kept as `results/phase3_*`.
 
 ---
 

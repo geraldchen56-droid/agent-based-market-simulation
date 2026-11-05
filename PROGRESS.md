@@ -16,7 +16,7 @@ and circuit breaker moved to Phase 5.
 | 1 | Order book, matching engine, cancellation, expiry, trade log, tests | **Done** (2026-11-05, 76 tests) |
 | 2 | Fundamental value, fundamentalist / trend-follower / noise agents, tick and day structure, simulation loop, sample price path | **Done** (2026-11-05, 120 tests pass in total) |
 | 3 | metrics.py, S&P 500 data, method-of-simulated-moments calibration, validation | **Done** (2026-11-05, 151 tests pass in total) |
-| 3b | Half-day noise-quote lifetime, Gate A, tolerant data loader, per-tick order flow; drift diagnostic | **Part 1 done** (2026-11-05). Part 2 step 1 (drift diagnostic, `diagnostics.py`) done 2026-11-06. **Recalibration not yet run** (waits on the run-length decision, see flags) |
+| 3b | Half-day noise-quote lifetime, Gate A, tolerant data loader, per-tick order flow; drift diagnostic | **Done** (2026-11-06): part 1 2026-11-05; drift diagnostic (`diagnostics.py`, 3b.4); 600-day runs; recalibration (3b.5). **Phase 4 rerun on the new calibration in progress** |
 | 4 | experiments.py: trend-follower share sweep (main + robustness), count regressions, mechanism, stylised-fact flags, figures | **Done** (2026-11-06, 186 tests pass, 2 skip without the S&P 500 file) |
 | 5 | Loss-averse trend-followers (utility choice) and circuit breaker, each with tests | **Next.** Specification and all open items approved (DESIGN_LOG "Phase 5 specification", P.0) |
 | 6 | Headline experiment: loss-averse share 0-50% x breaker off/on, 100+ seeds, robustness on threshold, halt length, lambda | Not started |
@@ -57,30 +57,34 @@ Phase 3 (approved 2026-11-05, DESIGN_LOG "Phase 3 decisions" and 3.1 to
 
 0. Per-agent trend windows `L_i ~ U{1, ..., L_max}` days, drawn once at
    initialisation; `L_max` is a calibration parameter.
-1. Runs of 2,100 days; first 100 discarded, 2,000 analysed.
+1. Runs of 600 days; first 100 discarded, 500 analysed (changed 2026-11-06
+   from 2,100 / 2,000 by Gerald, DESIGN_LOG 3b.4; seeds x4).
 2. Crash: peak-to-trough drawdown of at least 15% within any 20-day
    window, overlapping windows merged; robustness at 10% and 20%; maximum
-   drawdown over all 2,000 analysed days.
+   drawdown over all analysed days.
 3. Real data: S&P 500 daily closes 1990-01-02 to 2025-12-31,
    `data/sp500_daily.csv` (not tracked; Gerald replaces it with his own
    Yahoo Finance `^GSPC` download).
 4. Calibration by the method of simulated moments: identity-weighted sum of
    squared moment gaps standardised by block-bootstrap standard errors of
-   the real moments; grid then Nelder-Mead; 20 seeds per evaluation with
+   the real moments; grid then Nelder-Mead; 80 seeds per evaluation (was 20) with
    common random numbers; penalty when the undefined-mid share exceeds
    2%. Targets: volatility, excess kurtosis, `ac_r_1`, `ac_abs` at lags 1,
    5, 10, 20. Free: `g_f`, `g_c`, `sigma_n`, `L_max`. Held out: Hill tail
    index, `ac_abs` decay to lag 50.
 5. Endowed shares have cost basis `f_0` (`agents.endowment_cost_basis`).
 
-Phase 3b (2026-11-05, DESIGN_LOG 3b.1 to 3b.3): noise-trader quotes live
+Phase 3b (2026-11-05/06, DESIGN_LOG 3b.1 to 3b.5): noise-trader quotes live
 50 ticks (half a day); other types keep one day. Gate A passed
-(`ac_r_1 = +0.014` with no trend-followers).
+(`ac_r_1 = +0.014` with no trend-followers). Runs shortened to 600 days with
+four times the seeds (Gerald, 2026-11-06); every run records each type's
+wealth share after burn-in and at the end. Recalibrated with saved real
+targets (Gerald: no new S&P 500 download needed for this run).
 
 Phase 4 (2026-11-05, DESIGN_LOG 4.1 to 4.9): share = trend-followers as a
 fraction of the 100 non-noise agents; main sweep replaces fundamentalists
 (0-60% in 5% steps, 100 noise traders), robustness replaces noise traders
-(0-60% in 10% steps, 50 fundamentalists); 100 seeds; Poisson regression,
+(0-60% in 10% steps, 50 fundamentalists); 400 seeds (was 100); Poisson regression,
 negative binomial above dispersion 1.5; quadratic and hinge tests with a
 knot bootstrap; "acceleration" claimed only if the hinge wins and the
 slope rises. Illiquid levels (mean undefined mid above 2%) are run and
@@ -102,7 +106,7 @@ Phase 5 (approved 2026-11-05, DESIGN_LOG P.0 to P.4):
 4. During a halt agents may cancel but not submit; expiry keeps running.
 5. Trigger: the mid-price after every tick; no test when it is undefined.
 
-## Phase 4 results in one paragraph
+## Phase 4 results in one paragraph (5 November run, Phase 3 parameters; superseded when the rerun lands)
 
 Crash frequency rises with the trend-follower share in both sweeps: rate
 ratio per ten percentage points **2.35 (95% CI 2.24-2.45)** in the main
@@ -122,59 +126,49 @@ moment; `ac_r_1` fails everywhere. Full write-up: DESIGN_LOG 4.10.
 
 ## Flags for Gerald
 
-* **The Phase 3b recalibration was never run.** Phase 4 used the Phase 3
-  parameters (`g_f = 2.0946`, `g_c = 0.118`, `sigma_n = 0.00633`,
-  `L_max = 45`) with the new half-day noise-quote lifetime, a combination
-  that was never fitted. Consequences: the 50% "baseline" level has the
-  mid undefined on 3.4% of ticks (limit 2%) and `ac_r_1 = +0.32`, the
-  same as before the fix. The between-level comparisons are valid
-  within the model, but no Phase 4 number can be called "the calibrated
-  market". Options: (a) run the recalibration (`calibration.py --stage
-  all`, about an hour on four cores) and then rerun Phase 4 (about 3.3
-  hours on two cores); (b) run the recalibration before Phase 6 only and
-  keep Phase 4 as is with the caveat; (c) keep the Phase 3 values and
-  state it. Phase 5 can be built under any of these (it adds agents and
-  the breaker, not parameters), but Phase 6 needs the choice made.
+* **Recalibration done; trend horizon at its lower bound (DESIGN_LOG
+  3b.5).** New values: `g_f = 1.031`, `g_c = 0.205`, `sigma_n = 0.0125`,
+  `L_max = 1`; J = 202 (Phase 3: 287). Return autocorrelation now fits
+  (+1.8 SE, was +15), but volatility clustering beyond lag 1 is gone
+  (`ac_abs_5/10/20` -7 to -8 SE). `L_max = 1` means every trend-follower
+  uses a one-day moving average, so the paper's trend-followers are
+  short-horizon momentum traders. Options: (a) accept and describe them
+  that way; (b) fix `L_max` from the literature (e.g. 20 days) and
+  calibrate the other three; (c) weight the clustering moments more.
+  Phase 5 can be built under (a) or (b); Phase 6 needs the choice.
 * **Main-sweep regression: which set of levels is the headline?** 4.7
   keeps all main levels (so the 50% baseline is in). Now that 50-60% turn
   out illiquid, the liquid-only fit (rate ratio 3.26, convex) is arguably
   the cleaner headline, with the all-levels fit (2.35, rises then falls)
   as the check. Both are saved. Your call; nothing in the config changed.
-* **Non-stationarity within runs: diagnosed (2026-11-06, DESIGN_LOG
-  3b.4), fix awaiting your decision before the recalibration.** The budget
-  constraints explain the drift through two channels. (1) At 50-60% the
-  trend-followers lose their wealth to the fundamentalists (60%: wealth
-  share 0.30 at day 0, 0.07 by day 600; 50%: 0.25 to 0.07 by day 2,100,
-  still falling), and with no borrowing their orders shrink with it; the
-  crash rate tracks their wealth share. (2) At 30% the crashes come late
-  because the price level wanders: fixed cash and fixed shares mean buying
-  power `C / (S p)` falls as the price rises, and 23 of 37 crashes at 30%
-  start with the price above 1.5 times its start. Neither a longer burn-in
-  nor longer runs fixes this. Recommended: shorter runs with more seeds
-  (100 + 500 days, four times the seeds, same analysed days, about 15%
-  more compute; changes Phase 3 decision 1), and report the
-  trend-followers' wealth share alongside the headcount share. Fallback:
-  report as-is with block-by-block crash rates in an appendix.
+* **Non-stationarity within runs: diagnosed and fixed (DESIGN_LOG 3b.4).**
+  Long runs drift because trend-followers lose wealth and the price level
+  wanders under fixed cash and shares. Fixed by 600-day runs with four
+  times the seeds; report the trend-followers' wealth share next to the
+  headcount share.
 * No level matches the S&P 500 on every moment (4.10): few
   trend-followers give realistic volatility and return autocorrelation,
   many give realistic fat tails and clustering.
-* Still open from Phase 3: volatility clustering decays far too fast
-  (gone by lag 30, real 0.17); the model crashes more often than the S&P
-  500 at the old baseline (3.6 vs 0.77 per 1,000 days; in Phase 4 the
-  real rate sits between the 30% and 35% levels).
+* Volatility clustering: worse after the recalibration (zero beyond lag 1;
+  real 0.33 at lag 5, 0.17 at lag 30). The baseline now crashes less often
+  than the S&P 500 (0.43 vs 0.77 per 1,000 days).
 * The undefined-mid penalty in the calibration objective (DESIGN_LOG 3.7)
   is a Phase 3 addition not in the approved list.
-* The S&P 500 file came from a public mirror; replace it with your own
-  download if the paper needs a citable source (`data/README.md`).
+* The S&P 500 file came from a public mirror and is not in the repository;
+  the recalibration reused the saved targets. Replace it with your own
+  download if the paper needs a citable source (`data/README.md`), then run
+  `calibration.py --stage real` to recompute Table 2.
 
-## Calibration outcome (Phase 3; still the values in `config.yaml`)
+## Calibration outcome (Phase 3b, 2026-11-06; the values in `config.yaml`)
 
-`g_f = 2.095`, `g_c = 0.118`, `sigma_n = 0.00633`, `L_max = 45` days;
-Nelder-Mead `J = 287` after 80 evaluations; undefined mid 1.2% under the
-Phase 3 one-day noise lifetime. Fit at that baseline (Phase 3 book, 20
-seeds; `results/moments_comparison.csv`): volatility +2.9 SE, kurtosis
--0.9, `ac_r_1` +15.0, `ac_abs_1` +0.2, `ac_abs_5/10/20` -3.8 / -4.5 /
--4.9, Hill index (held out) -0.9.
+`g_f = 1.031`, `g_c = 0.205`, `sigma_n = 0.0125`, `L_max = 1` day;
+Nelder-Mead `J = 202` after 80 evaluations (stopped at the evaluation
+limit, flat for the last 30); undefined mid 1.4%. Fit (80 seeds of 500
+days; `results/moments_comparison.csv`): volatility +4.0 SE, kurtosis
+-2.2, `ac_r_1` +1.8, `ac_abs_1` -3.0, `ac_abs_5/10/20` -7.0 / -8.1 / -7.5,
+Hill index (held out) +1.0. Phase 3 values (`g_f = 2.095`, `g_c = 0.118`,
+`sigma_n = 0.00633`, `L_max = 45`, J = 287) are archived as
+`results/phase3_*`.
 
 ## Result files
 
