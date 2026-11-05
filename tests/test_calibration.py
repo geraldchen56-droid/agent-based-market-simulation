@@ -73,6 +73,31 @@ def test_no_penalty_below_threshold(cfg):
     assert row["penalty"] == 0.0
 
 
+def test_cached_evaluation_equals_fresh_and_skips_simulation(cfg, tmp_path, monkeypatch):
+    """Resuming: a parameter set already in the trace is not re-simulated, and
+    the reused row equals what a fresh (seeded) evaluation gives."""
+    c = copy.deepcopy(cfg)
+    c["calibration"]["n_seeds"] = 1
+    c["analysis"]["n_days"] = 60
+    c["analysis"]["burn_in_days"] = 10
+    params = {"reversion_gain": 0.3, "trend_gain": 0.2, "noise_return_std": 0.01, "max_window_days": 5}
+    first = cal.Objective(c, small_targets(), None)
+    fresh = first.evaluate(params)
+    trace = tmp_path / "trace.csv"
+    pd.DataFrame(first.log).to_csv(trace, index=False)
+
+    calls = []
+    real_sim = cal.simulate_moments
+    monkeypatch.setattr(cal, "simulate_moments", lambda *a, **k: calls.append(1) or real_sim(*a, **k))
+    resumed = cal.Objective(c, small_targets(), None, cache=pd.read_csv(trace))
+    hit = resumed(cal.to_vector(params))  # goes through exp/log, as the optimiser does
+    assert calls == [] and resumed.cache_hits == 1
+    assert hit == pytest.approx(fresh["objective"], rel=1e-12)
+    # A new point is still simulated.
+    resumed.evaluate({**params, "trend_gain": 0.25})
+    assert calls == [1] and len(resumed.log) == 2
+
+
 def test_replace_scalar_keeps_comments_and_targets_the_right_block():
     text = (
         "agents:\n"

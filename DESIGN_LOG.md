@@ -740,6 +740,22 @@ Files: `metrics.py`, `calibration.py`, `data/sp500_daily.csv`,
   proportional change. Approved by Gerald.
 * **Basis.** Software convention.
 
+### 3.8a Resuming an interrupted Nelder-Mead run (software)
+
+* **Decision.** `calibration.py --stage refine --resume` reuses every
+  evaluation already logged in `results/calibration_nelder_mead.csv`: a
+  parameter set found there (matched to 12 significant figures) is not
+  simulated again and its logged row is returned.
+* **Why.** One evaluation (20 seeds of 2,100 days) takes about four minutes
+  on a two-core machine, so the 80-evaluation search does not fit in one
+  sitting. Every run is seeded and Nelder-Mead is deterministic, so a
+  restarted search retraces the same simplex steps from the cache and then
+  continues; the result is identical to an uninterrupted run. Checked by
+  `test_cached_evaluation_equals_fresh_and_skips_simulation`, and in
+  practice the first resumed evaluation reproduced the grid value
+  `J = 344.2` exactly.
+* **Basis.** Software convention; does not change the estimator.
+
 ### 3.9 Reporting
 
 `calibration.py --stage report` runs the calibrated baseline for the 20

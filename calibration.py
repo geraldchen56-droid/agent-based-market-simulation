@@ -176,7 +176,13 @@ def real_targets(cfg: Mapping[str, Any]) -> Dict[str, Any]:
 class Objective:
     """Callable MSM objective with an evaluation log."""
 
-    def __init__(self, cfg: Mapping[str, Any], targets: Mapping[str, Any], pool: Optional[Pool]) -> None:
+    def __init__(self, cfg: Mapping[str, Any], targets: Mapping[str, Any], pool: Optional[Pool],
+                 cache: Optional[pd.DataFrame] = None) -> None:
+        """``cache`` holds rows of an earlier evaluation log. A parameter set
+        found in it is not simulated again: its logged row is reused. Runs are
+        seeded, so a cached row equals what a fresh evaluation would return,
+        and a deterministic optimiser restarted with the cache retraces its
+        earlier path before continuing (used to resume an interrupted run)."""
         self.cfg = cfg
         self.targets = targets
         self.pool = pool
@@ -188,12 +194,30 @@ class Objective:
         self.penalty_scale = float(cal["penalty_scale"])
         self.moment_names = list(metrics.CALIBRATION_MOMENTS)
         self.log: List[Dict[str, float]] = []
+        self.cache = cache if cache is not None and len(cache) else None
+        self.cache_hits = 0
+
+    def _cached(self, params: Mapping[str, float]) -> Optional[Dict[str, float]]:
+        """Logged row for ``params`` if the cache holds it, else ``None``."""
+        if self.cache is None:
+            return None
+        mask = np.ones(len(self.cache), dtype=bool)
+        for name in PARAM_NAMES:
+            mask &= np.isclose(self.cache[name].to_numpy(dtype=float), float(params[name]), rtol=1e-12, atol=0.0)
+        if not mask.any():
+            return None
+        return {k: float(v) for k, v in self.cache.loc[mask].iloc[0].items()}
 
     def gaps(self, sim_mean: Mapping[str, float]) -> Dict[str, float]:
         m, se = self.targets["moments"], self.targets["se"]
         return {k: (sim_mean[k] - m[k]) / se[k] for k in self.moment_names}
 
     def evaluate(self, params: Mapping[str, float]) -> Dict[str, float]:
+        cached = self._cached(params)
+        if cached is not None:
+            self.cache_hits += 1
+            self.log.append(cached)
+            return cached
         t0 = time.time()
         table = simulate_moments(with_params(self.cfg, params), self.seeds, self.n_days, self.burn_in, self.pool)
         mean = table.mean(numeric_only=True)
@@ -247,12 +271,17 @@ def stage_grid(cfg: Mapping[str, Any], targets: Mapping[str, Any], out: Path, po
 
 
 def stage_refine(cfg: Mapping[str, Any], targets: Mapping[str, Any], out: Path, pool: Optional[Pool],
-                 verbose: bool = True) -> Dict[str, Any]:
+                 verbose: bool = True, resume: bool = False) -> Dict[str, Any]:
+    """Nelder-Mead from the best grid point. With ``resume`` the evaluations
+    already in ``calibration_nelder_mead.csv`` are reused, so an interrupted
+    run continues where it stopped and reaches the same result."""
     grid = pd.read_csv(out / "calibration_grid.csv")
     best = grid.loc[grid["objective"].idxmin()]
     start = {name: float(best[name]) for name in PARAM_NAMES}
     nm = cfg["calibration"]["nelder_mead"]
-    obj = Objective(cfg, targets, pool)
+    trace_path = out / "calibration_nelder_mead.csv"
+    cache = pd.read_csv(trace_path) if resume and trace_path.exists() else None
+    obj = Objective(cfg, targets, pool, cache=cache)
     x0 = to_vector(start)
     steps = np.array(nm["initial_step"], dtype=float)
     simplex = np.vstack([x0] + [x0 + np.eye(len(x0))[i] * steps[i] for i in range(len(x0))])
@@ -261,8 +290,8 @@ def stage_refine(cfg: Mapping[str, Any], targets: Mapping[str, Any], out: Path, 
         value = obj(x)
         if verbose:
             p = from_vector(x)
-            print(f"NM eval {len(obj.log)} {p} J={value:.1f}", flush=True)
-        pd.DataFrame(obj.log).to_csv(out / "calibration_nelder_mead.csv", index=False)
+            print(f"NM eval {len(obj.log)} {p} J={value:.1f} (cache hits {obj.cache_hits})", flush=True)
+        pd.DataFrame(obj.log).to_csv(trace_path, index=False)
         return value
 
     res = optimize.minimize(fun, x0, method="Nelder-Mead",
@@ -416,6 +445,8 @@ def main(argv: Optional[List[str]] = None) -> None:
     parser.add_argument("--stage", choices=["real", "grid", "refine", "apply", "report", "all"], default="all")
     parser.add_argument("--results", default=str(RESULTS_DIR))
     parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--resume", action="store_true",
+                        help="refine: reuse evaluations already in calibration_nelder_mead.csv")
     args = parser.parse_args(argv)
 
     config_path = Path(args.config)
@@ -436,7 +467,7 @@ def main(argv: Optional[List[str]] = None) -> None:
                 if stage == "grid":
                     stage_grid(cfg, targets, out, pool)
                 elif stage == "refine":
-                    print(json.dumps(stage_refine(cfg, targets, out, pool), indent=1))
+                    print(json.dumps(stage_refine(cfg, targets, out, pool, resume=args.resume), indent=1))
                 elif stage == "apply":
                     print("config.yaml updated with", stage_apply(config_path, out))
                     cfg = load_config(config_path)
