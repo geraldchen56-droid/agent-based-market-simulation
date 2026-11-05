@@ -31,7 +31,8 @@ def test_fundamentalist_expects_reversion_towards_fundamental():
 
 
 def test_trend_follower_follows_deviation_from_moving_average():
-    ag = TrendFollower(0, trend_gain=2.0, **COMMON)
+    ag = TrendFollower(0, trend_gain=2.0, window_ticks=100, **COMMON)
+    assert ag.window_ticks == 100
     assert ag.expected_return(view(ref=102, ma=100), rng()) == pytest.approx(2.0 * math.log(1.02))
     assert ag.expected_return(view(ref=98, ma=100), rng()) == pytest.approx(2.0 * math.log(0.98))
     # No moving average yet: no signal, no order.
@@ -145,13 +146,24 @@ def test_fill_updates_cash_shares_and_average_cost():
     assert ag.wealth(12.0) == pytest.approx(ag.cash)
 
 
-def test_initial_endowment_has_no_average_cost():
+def test_initial_endowment_has_no_average_cost_without_basis():
     ag = NoiseTrader(0, return_std=0.01, **COMMON)
     assert ag.shares == 100 and ag.avg_cost is None
     ag.on_fill(Side.BUY, 50.0, 10)
-    # Endowed shares carry no cost basis; the average is over bought shares only
-    # weighted into the whole holding (endowment counted at zero cost).
+    # Without a cost basis the endowment is counted at zero cost.
     assert ag.avg_cost == pytest.approx(500.0 / 110)
+
+
+def test_initial_endowment_cost_basis():
+    ag = NoiseTrader(0, return_std=0.01, cost_basis=100.0, **COMMON)
+    assert ag.avg_cost == pytest.approx(100.0)
+    ag.on_fill(Side.BUY, 50.0, 10)
+    assert ag.avg_cost == pytest.approx((100 * 100 + 50 * 10) / 110)
+    # No shares endowed: no basis even if one is given.
+    flat = NoiseTrader(1, return_std=0.01, cost_basis=100.0, **dict(COMMON, shares=0))
+    assert flat.avg_cost is None
+    with pytest.raises(ValueError):
+        NoiseTrader(2, return_std=0.01, cost_basis=-1.0, **COMMON)
 
 
 def test_fill_violating_constraint_raises():
@@ -168,7 +180,7 @@ def test_invalid_parameters_raise():
     with pytest.raises(ValueError):
         Fundamentalist(0, reversion_gain=-1, **COMMON)
     with pytest.raises(ValueError):
-        TrendFollower(0, trend_gain=-1, **COMMON)
+        TrendFollower(0, trend_gain=-1, window_ticks=10, **COMMON)
     with pytest.raises(ValueError):
         NoiseTrader(0, return_std=-1, **COMMON)
     with pytest.raises(ValueError):

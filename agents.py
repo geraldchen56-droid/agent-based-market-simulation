@@ -20,9 +20,16 @@ What differs by type is only the signal:
 
 * **Fundamentalist**: ``r_hat = g_f * log(fundamental / p_ref)``, expecting
   the price to revert a fraction ``g_f`` of the way to the fundamental.
-* **Trend-follower**: ``r_hat = g_c * log(p_ref / MA)`` where ``MA`` is the
-  simple moving average of the last ``window_ticks`` reference prices.
-  Positive when the price is above its moving average (momentum).
+* **Trend-follower**: ``r_hat = g_c * log(p_ref / MA_i)`` where ``MA_i`` is
+  the simple moving average of the last ``window_ticks`` reference prices
+  and ``window_ticks`` is specific to agent ``i``: each trend-follower draws
+  its horizon ``L_i ~ U{1, ..., L_max}`` days once at initialisation
+  (Chiarella and Iori 2002 draw heterogeneous horizons in the same way).
+  Positive when the price is above its moving average (momentum). With a
+  single shared one-day window every trend-follower reacts to the same
+  signal at once and daily returns become strongly positively
+  autocorrelated; spreading the horizons over 1 to ``L_max`` days
+  desynchronises them (Phase 3 fix).
 * **Noise trader**: ``r_hat ~ Normal(0, sigma_n)``, independent of
   everything. Their job is liquidity: with symmetric random expectations
   and wide shading they populate both sides of the book.
@@ -35,8 +42,10 @@ submission still holds at execution.
 
 Positions: ``cash``, ``shares`` and ``avg_cost`` (volume-weighted average
 purchase price of the shares currently held, reset when the position is
-closed). Phase 4's loss-averse agents use ``avg_cost`` as their reference
-point.
+closed). The endowed shares are given a cost basis equal to the initial
+fundamental value ``f_0`` (``cost_basis`` argument), so that from day one a
+holder has a well-defined reference point. Phase 4's loss-averse agents use
+``avg_cost`` as their reference point.
 """
 
 from __future__ import annotations
@@ -55,9 +64,9 @@ class MarketView:
     """What an agent is allowed to see when it is activated.
 
     ``reference_price`` is in price units (not ticks). ``moving_average`` is
-    the simple moving average of the last ``window_ticks`` reference prices
-    (``None`` if the trend-follower window has no observations yet).
-    ``fundamental`` is the current fundamental value.
+    the simple moving average of the reference prices over the activated
+    agent's own window (``None`` if there are no observations yet, or if the
+    agent has no window). ``fundamental`` is the current fundamental value.
     """
 
     tick: int
@@ -94,16 +103,24 @@ class Agent:
         order_size: int,
         spread_k_max: float,
         tick_size: float,
+        cost_basis: Optional[float] = None,
     ) -> None:
         if cash < 0 or shares < 0 or order_size < 1 or spread_k_max < 0 or tick_size <= 0:
             raise ValueError("invalid agent parameters")
+        if cost_basis is not None and cost_basis <= 0:
+            raise ValueError("cost_basis must be positive")
         self.agent_id = agent_id
         self.cash = float(cash)
         self.shares = int(shares)
         self.order_size = int(order_size)
         self.spread_k_max = float(spread_k_max)
         self.tick_size = float(tick_size)
-        self.avg_cost: Optional[float] = None  # None when shares == 0
+        # Volume-weighted average cost of the current holding; None when flat.
+        # Endowed shares carry ``cost_basis`` (the initial fundamental in the
+        # baseline), or no basis if none is given.
+        self.avg_cost: Optional[float] = (
+            float(cost_basis) if (cost_basis is not None and self.shares > 0) else None
+        )
         self.n_orders = 0
         self.n_fills = 0
 
@@ -192,15 +209,23 @@ class Fundamentalist(Agent):
 
 
 class TrendFollower(Agent):
-    """Extrapolates the deviation of the price from its moving average."""
+    """Extrapolates the deviation of the price from its own moving average.
+
+    ``window_ticks`` is this agent's horizon in ticks (``L_i`` days times
+    ticks per day); the market computes the moving average over exactly that
+    many past reference prices when it activates the agent.
+    """
 
     type_name = "trend_follower"
 
-    def __init__(self, agent_id: int, trend_gain: float, **kwargs: float) -> None:
+    def __init__(self, agent_id: int, trend_gain: float, window_ticks: int, **kwargs: float) -> None:
         super().__init__(agent_id, **kwargs)
         if trend_gain < 0:
             raise ValueError("trend_gain must be >= 0")
+        if int(window_ticks) < 1:
+            raise ValueError("window_ticks must be >= 1")
         self.trend_gain = float(trend_gain)
+        self.window_ticks = int(window_ticks)
 
     def expected_return(self, view: MarketView, rng: np.random.Generator) -> float:
         if view.moving_average is None or view.moving_average <= 0:

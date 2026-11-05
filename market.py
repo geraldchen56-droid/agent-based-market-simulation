@@ -19,6 +19,15 @@ Phase 2 scope
 * **Reference price.** The last defined mid-price in price units, or the
   initial fundamental value before any mid-price has existed. Agents anchor
   on it when the mid-price is undefined, which refills the empty side.
+* **Trend-follower horizons.** Each trend-follower ``i`` draws its window
+  ``L_i ~ U{1, ..., max_window_days}`` days once, at initialisation, from the
+  run's generator. Its moving average is the mean of the last
+  ``L_i * ticks_per_day`` reference prices (fewer at the start of a run).
+  The averages are read from a running prefix sum of reference prices, so
+  each activation costs O(1) whatever the window.
+* **Cost basis.** Endowed shares are given the initial fundamental value as
+  their cost basis (``agents.endowment_cost_basis: fundamental``), or none
+  (``zero``), see ``agents.Agent``.
 * **Daily series.** Open = first defined mid of the day, close = last
   defined mid, high / low over defined mids. Days with no defined mid carry
   ``NaN`` (and the count of such days is reported). ``undefined_mid_ticks``
@@ -33,10 +42,9 @@ from __future__ import annotations
 
 import argparse
 import math
-from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Deque, Dict, List, Mapping, Optional
+from typing import Any, Dict, List, Mapping, Optional
 
 import numpy as np
 import pandas as pd
@@ -67,18 +75,27 @@ class SimulationResult:
     summary: Dict[str, float]
 
 
-def build_agents(cfg: Mapping[str, Any], tick_size: float) -> List[Agent]:
+def build_agents(cfg: Mapping[str, Any], tick_size: float,
+                 rng: Optional[np.random.Generator] = None) -> List[Agent]:
     """Create the agent population from the ``agents`` config block.
 
     Agent ids are consecutive integers equal to the index in the returned
     list: fundamentalists first, then trend-followers, then noise traders.
+    ``rng`` draws the trend-followers' horizons ``L_i`` (a fresh generator
+    seeded with 0 is used if none is given, which only matters outside a
+    :class:`Market`).
     """
     a = cfg["agents"]
+    rng = np.random.default_rng(0) if rng is None else rng
+    ticks_per_day = int(cfg["time"]["ticks_per_day"])
+    basis_rule = a.get("endowment_cost_basis", "fundamental")
+    cost_basis = float(cfg["fundamental"]["initial_value"]) if basis_rule == "fundamental" else None
     common = dict(
         cash=a["initial_cash"],
         shares=a["initial_shares"],
         order_size=a["order_size"],
         tick_size=tick_size,
+        cost_basis=cost_basis,
     )
     agents: List[Agent] = []
     f = a["fundamentalist"]
@@ -86,8 +103,12 @@ def build_agents(cfg: Mapping[str, Any], tick_size: float) -> List[Agent]:
         agents.append(Fundamentalist(len(agents), reversion_gain=f["reversion_gain"],
                                      spread_k_max=f["spread_k_max"], **common))
     t = a["trend_follower"]
-    for _ in range(t["count"]):
+    max_window_days = int(t["max_window_days"])
+    # Horizons L_i ~ U{1, ..., max_window_days} days, drawn once per run.
+    horizons = rng.integers(1, max_window_days + 1, size=int(t["count"]))
+    for days in horizons:
         agents.append(TrendFollower(len(agents), trend_gain=t["trend_gain"],
+                                    window_ticks=int(days) * ticks_per_day,
                                     spread_k_max=t["spread_k_max"], **common))
     n = a["noise_trader"]
     for _ in range(n["count"]):
@@ -116,12 +137,13 @@ class Market:
         self.log_fundamental = math.log(float(fund["initial_value"]))
         self.fundamental_tick_std = float(fund["daily_volatility"]) / math.sqrt(self.ticks_per_day)
 
-        self.agents = build_agents(cfg, self.tick_size)
+        self.agents = build_agents(cfg, self.tick_size, self.rng)
         self.n_agents = len(self.agents)
 
-        window = int(cfg["agents"]["trend_follower"]["window_ticks"])
-        self._ma_window: Deque[float] = deque(maxlen=window)
-        self._ma_sum = 0.0
+        # Prefix sums of reference prices: _ref_cumsum[n] is the sum of the
+        # first n recorded reference prices, so the mean of the last w of
+        # them is (_ref_cumsum[n] - _ref_cumsum[n - w]) / w.
+        self._ref_cumsum: List[float] = [0.0]
 
         self.reference_price = float(fund["initial_value"])  # last defined mid
         self.tick = 0
@@ -133,16 +155,26 @@ class Market:
     def fundamental(self) -> float:
         return math.exp(self.log_fundamental)
 
-    def moving_average(self) -> Optional[float]:
-        if not self._ma_window:
+    def moving_average(self, window_ticks: int) -> Optional[float]:
+        """Mean of the last ``window_ticks`` reference prices (all of them if
+        fewer have been recorded); ``None`` before the first tick."""
+        n = len(self._ref_cumsum) - 1
+        if n == 0:
             return None
-        return self._ma_sum / len(self._ma_window)
+        w = min(int(window_ticks), n)
+        return (self._ref_cumsum[n] - self._ref_cumsum[n - w]) / w
 
     def _push_reference(self, price: float) -> None:
-        if len(self._ma_window) == self._ma_window.maxlen:
-            self._ma_sum -= self._ma_window[0]
-        self._ma_window.append(price)
-        self._ma_sum += price
+        self._ref_cumsum.append(self._ref_cumsum[-1] + price)
+
+    def _view_for(self, agent: Agent, t: int) -> MarketView:
+        window = getattr(agent, "window_ticks", None)
+        return MarketView(
+            tick=t,
+            reference_price=self.reference_price,
+            fundamental=self.fundamental,
+            moving_average=None if window is None else self.moving_average(window),
+        )
 
     def current_mid(self) -> Optional[float]:
         mid_ticks = self.book.mid_price_ticks()
@@ -164,12 +196,7 @@ class Market:
 
         # The moving average is over reference prices *before* this tick's
         # action, so the signal uses only information already in the market.
-        view = MarketView(
-            tick=t,
-            reference_price=self.reference_price,
-            fundamental=self.fundamental,
-            moving_average=self.moving_average(),
-        )
+        view = self._view_for(agent, t)
         intent = agent.decide(view, self.rng)
         trades: tuple = ()
         if intent is not None:

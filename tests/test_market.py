@@ -23,7 +23,7 @@ def small_cfg(cfg, nf=5, nt=5, nn=10, ticks_per_day=20):
     c["agents"]["trend_follower"]["count"] = nt
     c["agents"]["noise_trader"]["count"] = nn
     c["time"]["ticks_per_day"] = ticks_per_day
-    c["agents"]["trend_follower"]["window_ticks"] = ticks_per_day
+    c["agents"]["trend_follower"]["max_window_days"] = 1
     return c
 
 
@@ -57,8 +57,8 @@ def test_invalid_config_values_rejected(cfg, path, bad):
 
 def test_missing_key_rejected(cfg):
     c = copy.deepcopy(cfg)
-    del c["agents"]["trend_follower"]["window_ticks"]
-    with pytest.raises(ValueError, match="window_ticks"):
+    del c["agents"]["trend_follower"]["max_window_days"]
+    with pytest.raises(ValueError, match="max_window_days"):
         validate_config(c)
 
 
@@ -195,13 +195,61 @@ def test_reference_price_tracks_last_defined_mid(cfg):
 
 def test_moving_average_window(cfg):
     c = small_cfg(cfg, ticks_per_day=10)
-    c["agents"]["trend_follower"]["window_ticks"] = 5
     m = Market(c, 2)
+    assert m.moving_average(5) is None  # nothing recorded yet
     refs = []
     for _ in range(30):
         m.step()
         refs.append(m.reference_price)
-        assert m.moving_average() == pytest.approx(np.mean(refs[-5:]))
+        assert m.moving_average(5) == pytest.approx(np.mean(refs[-5:]))
+        assert m.moving_average(100) == pytest.approx(np.mean(refs))  # fewer than 100 so far
+        assert m.moving_average(1) == pytest.approx(refs[-1])
+
+
+def test_trend_follower_horizons_drawn_uniformly_and_seeded(cfg):
+    c = copy.deepcopy(cfg)
+    c["agents"]["trend_follower"]["count"] = 2000
+    c["agents"]["trend_follower"]["max_window_days"] = 20
+    T = c["time"]["ticks_per_day"]
+    a = [ag for ag in build_agents(c, 0.01, np.random.default_rng(3)) if ag.type_name == "trend_follower"]
+    days = np.array([ag.window_ticks for ag in a]) / T
+    assert days.min() >= 1 and days.max() <= 20 and np.all(days == days.round())
+    # Every horizon from 1 to 20 days appears with roughly equal frequency.
+    counts = np.bincount(days.astype(int), minlength=21)[1:]
+    assert counts.min() > 50 and counts.max() < 150
+    b = [ag for ag in build_agents(c, 0.01, np.random.default_rng(3)) if ag.type_name == "trend_follower"]
+    assert [ag.window_ticks for ag in b] == [ag.window_ticks for ag in a]
+    # The market draws horizons from its own seeded generator.
+    assert [ag.window_ticks for ag in Market(c, 5).agents if ag.type_name == "trend_follower"] == \
+        [ag.window_ticks for ag in Market(c, 5).agents if ag.type_name == "trend_follower"]
+
+
+def test_each_trend_follower_sees_its_own_moving_average(cfg):
+    c = small_cfg(cfg, nf=3, nt=3, nn=10, ticks_per_day=10)
+    m = Market(c, 1)
+    followers = [ag for ag in m.agents if ag.type_name == "trend_follower"]
+    for i, ag in enumerate(followers):
+        ag.window_ticks = (i + 1) * 10
+    for _ in range(200):
+        m.step()
+    for ag in followers:
+        assert m._view_for(ag, m.tick).moving_average == pytest.approx(m.moving_average(ag.window_ticks))
+    assert m._view_for(followers[0], m.tick).moving_average != \
+        pytest.approx(m._view_for(followers[2], m.tick).moving_average)
+    # Non-trend agents get no moving average.
+    assert m._view_for(m.agents[0], m.tick).moving_average is None
+
+
+def test_endowed_shares_cost_basis_is_initial_fundamental(cfg):
+    m = Market(cfg, 0)
+    f0 = cfg["fundamental"]["initial_value"]
+    assert all(ag.avg_cost == pytest.approx(f0) for ag in m.agents)
+    c = copy.deepcopy(cfg)
+    c["agents"]["endowment_cost_basis"] = "zero"
+    assert all(ag.avg_cost is None for ag in Market(c, 0).agents)
+    c["agents"]["endowment_cost_basis"] = "half"
+    with pytest.raises(ValueError):
+        validate_config(c)
 
 
 # -- daily aggregation -----------------------------------------------------------

@@ -79,8 +79,62 @@ def validate_config(cfg: Mapping[str, Any]) -> None:
         _number(block, "spread_k_max", where, minimum=0)
     _number(agents["fundamentalist"], "reversion_gain", "agents.fundamentalist", minimum=0)
     _number(agents["trend_follower"], "trend_gain", "agents.trend_follower", minimum=0)
-    _number(agents["trend_follower"], "window_ticks", "agents.trend_follower", minimum=1, integer=True)
+    _number(agents["trend_follower"], "max_window_days", "agents.trend_follower", minimum=1, integer=True)
+    if agents.get("endowment_cost_basis", "fundamental") not in ("fundamental", "zero"):
+        raise ValueError("config: agents.endowment_cost_basis must be 'fundamental' or 'zero'")
     _number(agents["noise_trader"], "return_std", "agents.noise_trader", minimum=0)
     total = sum(agents[n]["count"] for n in ("fundamentalist", "trend_follower", "noise_trader"))
     if total < 1:
         raise ValueError("config: at least one agent is required")
+
+    # Phase 3 blocks are optional for the market itself but validated when present.
+    if "analysis" in cfg:
+        an = cfg["analysis"]
+        n_days = _number(an, "n_days", "analysis", minimum=2, integer=True)
+        burn = _number(an, "burn_in_days", "analysis", minimum=0, integer=True)
+        if burn >= n_days:
+            raise ValueError("config: analysis.burn_in_days must be < analysis.n_days")
+        for b in _require(an, "burn_in_check_days", "analysis"):
+            if isinstance(b, bool) or not isinstance(b, int) or b < 0 or b >= n_days:
+                raise ValueError("config: analysis.burn_in_check_days must be integers in [0, n_days)")
+        crash = _require(an, "crash", "analysis")
+        thr = _number(crash, "threshold", "analysis.crash", minimum=0, strict=True)
+        if thr >= 1:
+            raise ValueError("config: analysis.crash.threshold must be < 1")
+        _number(crash, "window_days", "analysis.crash", minimum=2, integer=True)
+        for t in _require(crash, "robustness_thresholds", "analysis.crash"):
+            if not isinstance(t, (int, float)) or not 0 < t < 1:
+                raise ValueError("config: analysis.crash.robustness_thresholds must lie in (0, 1)")
+        frac = _number(an, "hill_tail_fraction", "analysis", minimum=0, strict=True)
+        if frac >= 1:
+            raise ValueError("config: analysis.hill_tail_fraction must be < 1")
+    if "calibration" in cfg:
+        cal = cfg["calibration"]
+        _number(cal, "n_seeds", "calibration", minimum=1, integer=True)
+        rd = _require(cal, "real_data", "calibration")
+        for key in ("path", "start", "end"):
+            if not isinstance(_require(rd, key, "calibration.real_data"), str):
+                raise ValueError(f"config: calibration.real_data.{key} must be a string")
+        bs = _require(cal, "bootstrap", "calibration")
+        _number(bs, "block_length", "calibration.bootstrap", minimum=1, integer=True)
+        _number(bs, "n_boot", "calibration.bootstrap", minimum=1, integer=True)
+        _number(bs, "seed", "calibration.bootstrap", minimum=0, integer=True)
+        _number(cal, "max_undefined_mid", "calibration", minimum=0)
+        _number(cal, "penalty_scale", "calibration", minimum=0)
+        grid = _require(cal, "grid", "calibration")
+        for name in ("reversion_gain", "trend_gain", "noise_return_std", "max_window_days"):
+            values = _require(grid, name, "calibration.grid")
+            if not isinstance(values, list) or not values:
+                raise ValueError(f"config: calibration.grid.{name} must be a non-empty list")
+            for v in values:
+                if isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0:
+                    raise ValueError(f"config: calibration.grid.{name} values must be positive numbers")
+                if name == "max_window_days" and not isinstance(v, int):
+                    raise ValueError("config: calibration.grid.max_window_days values must be integers")
+        nm = _require(cal, "nelder_mead", "calibration")
+        steps = _require(nm, "initial_step", "calibration.nelder_mead")
+        if not isinstance(steps, list) or len(steps) != 4:
+            raise ValueError("config: calibration.nelder_mead.initial_step must have four entries")
+        _number(nm, "max_evaluations", "calibration.nelder_mead", minimum=1, integer=True)
+        _number(nm, "xatol", "calibration.nelder_mead", minimum=0, strict=True)
+        _number(nm, "fatol", "calibration.nelder_mead", minimum=0, strict=True)

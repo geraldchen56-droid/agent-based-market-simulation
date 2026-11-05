@@ -47,6 +47,10 @@ agents:
   initial_shares: 100
   # Shares per order (capped by the budget constraint).
   order_size: 10
+  # Cost basis of the endowed shares: "fundamental" gives them the initial
+  # fundamental value f_0 (the reference point of Phase 4's loss-averse
+  # agents); "zero" leaves them without a basis.
+  endowment_cost_basis: fundamental
 
   fundamentalist:
     count: 50
@@ -60,9 +64,11 @@ agents:
   trend_follower:
     count: 50
     # Expected log return = trend_gain * log(reference / moving average of
-    # the last window_ticks reference prices). Placeholder until Phase 3.
+    # the last L_i * ticks_per_day reference prices), where each
+    # trend-follower draws its own horizon L_i ~ U{1, ..., max_window_days}
+    # once at the start of a run. Placeholders until Phase 3 calibration.
     trend_gain: 0.5
-    window_ticks: 100
+    max_window_days: 20
     spread_k_max: 0.01
 
   noise_trader:
@@ -72,3 +78,54 @@ agents:
     # Wider shading than the other types so noise traders mostly rest on the
     # book and supply liquidity.
     spread_k_max: 0.03
+
+analysis:
+  # Run length and burn-in (Phase 3): each run is n_days days, the first
+  # burn_in_days are discarded and the rest analysed (2,000 days, about 8
+  # trading years). burn_in_check_days lists the burn-ins of the appendix
+  # sensitivity check.
+  n_days: 2100
+  burn_in_days: 100
+  burn_in_check_days: [50, 100, 250]
+  crash:
+    # A crash is a peak-to-trough fall of at least threshold within any
+    # window_days trading days; overlapping windows merge into one crash.
+    threshold: 0.15
+    window_days: 20
+    robustness_thresholds: [0.10, 0.20]
+  # Share of the largest absolute returns used by the Hill tail estimator.
+  hill_tail_fraction: 0.05
+
+calibration:
+  # Method of simulated moments, see calibration.py. Targets: volatility,
+  # excess kurtosis, lag-1 return autocorrelation, |r| autocorrelation at
+  # lags 1, 5, 10, 20. Free: reversion_gain, trend_gain, noise return_std,
+  # max_window_days. Each evaluation averages n_seeds runs with seeds
+  # 0 .. n_seeds - 1 (common random numbers).
+  n_seeds: 20
+  real_data:
+    # Daily index closes with columns Date and Adj Close (data/README.md).
+    path: data/sp500_daily.csv
+    start: "1990-01-01"
+    end: "2025-12-31"
+  bootstrap:
+    # Moving-block bootstrap of the real returns giving the standard errors
+    # that standardise the moment gaps.
+    block_length: 50
+    n_boot: 500
+    seed: 0
+  # Penalty when the mean undefined-mid fraction exceeds max_undefined_mid:
+  # penalty_scale * ((u - max) / max)^2.
+  max_undefined_mid: 0.02
+  penalty_scale: 1000.0
+  grid:
+    reversion_gain: [0.1, 0.5, 2.0]
+    trend_gain: [0.05, 0.2, 0.5]
+    noise_return_std: [0.005, 0.01, 0.02]
+    max_window_days: [5, 20, 40]
+  nelder_mead:
+    # Initial simplex steps in (log g_f, log g_c, log sigma_n, L_max).
+    initial_step: [0.5, 0.5, 0.3, 5.0]
+    max_evaluations: 80
+    xatol: 0.02
+    fatol: 0.5
