@@ -4,8 +4,9 @@ A Python simulation of a limit-order-book stock market used to study how the
 share of loss-averse trend-following traders affects crash frequency and
 severity, and whether a price-based circuit breaker changes that effect.
 
-**Status: Phase 1 of 6 (order book and matching engine) complete.** See `PROGRESS.md` for the current state. Agents, the
-simulation loop, metrics, experiments and plots are not implemented yet.
+**Status: Phase 2 of 6 (agents and simulation loop) complete.** See `PROGRESS.md` for the current state. Metrics,
+loss-averse agents, the circuit breaker, experiments and plots are not
+implemented yet.
 This README is expanded in Phase 6.
 
 ## Setup
@@ -22,13 +23,24 @@ pip install -r requirements.txt
 python -m pytest
 ```
 
+## Running one simulation
+
+```bash
+python market.py --seed 0 --days 500 --plot output/price_path_seed0.png
+```
+
+Prints summary diagnostics (including the share of ticks with no
+mid-price) and saves a price-path figure. `--csv-dir` also writes the tick,
+day, trade and agent tables.
+
 ## Project layout (planned)
 
 | File | Purpose | Status |
 |------|---------|--------|
 | `orderbook.py` | Order types, book sides, price-time matching, fills, cancellation, expiry, trade log | Phase 1, done |
-| `agents.py` | Base agent and fundamentalist / trend-follower / noise / loss-averse agents | Phase 2, 4 |
-| `market.py` | Simulation loop, fundamental value, days, circuit breaker | Phase 2, 4 |
+| `config.py` | Loads and validates `config.yaml` | Phase 2, done |
+| `agents.py` | Base agent and fundamentalist / trend-follower / noise / loss-averse agents | Phase 2 done, 4 |
+| `market.py` | Simulation loop, fundamental value, days, circuit breaker | Phase 2 done, 4 |
 | `metrics.py` | Returns, stylized-fact metrics, crashes, drawdown | Phase 3 |
 | `experiments.py` | Parameter sweeps, seeds, statistics, CSV output | Phase 5 |
 | `plots.py` | Figures from saved results | Phase 6 |

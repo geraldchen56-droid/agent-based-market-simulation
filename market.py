@@ -1,0 +1,319 @@
+"""Simulation loop: fundamental value, time structure, agent activation and
+recording of prices.
+
+Phase 2 scope
+-------------
+* **Time.** One tick is one agent arrival. Each tick, one agent chosen
+  uniformly at random (with replacement) is activated. A trading day is
+  ``ticks_per_day`` consecutive ticks; day ``d`` covers ticks
+  ``[d * T, (d + 1) * T)`` with ``T = ticks_per_day``.
+* **Fundamental value.** ``log f`` follows a Gaussian random walk updated
+  every tick with standard deviation ``daily_volatility / sqrt(T)``, so the
+  variance accumulated over a day equals ``daily_volatility ** 2``.
+* **Order of events within a tick t.** (1) the book clock moves to ``t`` and
+  expired orders are removed; (2) the fundamental is updated; (3) one agent
+  is drawn; (4) it cancels any order it still has on the book; (5) it sees a
+  :class:`~agents.MarketView` and may submit one limit order with lifetime
+  ``order_lifetime_days * T`` ticks; (6) fills are credited to both parties;
+  (7) the mid-price is sampled and recorded (``NaN`` if a side is empty).
+* **Reference price.** The last defined mid-price in price units, or the
+  initial fundamental value before any mid-price has existed. Agents anchor
+  on it when the mid-price is undefined, which refills the empty side.
+* **Daily series.** Open = first defined mid of the day, close = last
+  defined mid, high / low over defined mids. Days with no defined mid carry
+  ``NaN`` (and the count of such days is reported). ``undefined_mid_ticks``
+  per day and the overall fraction are recorded so the "book rarely empties"
+  requirement is measured rather than assumed.
+
+Everything is driven by one ``numpy.random.Generator`` seeded from the
+``seed`` argument, so a run is reproducible from ``(config, seed)``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import math
+from collections import deque
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Deque, Dict, List, Mapping, Optional
+
+import numpy as np
+import pandas as pd
+
+from agents import Agent, Fundamentalist, MarketView, NoiseTrader, TrendFollower
+from config import DEFAULT_CONFIG_PATH, load_config
+from orderbook import OrderBook, Side, Trade
+
+
+@dataclass
+class SimulationResult:
+    """Output of one run.
+
+    ``ticks``: one row per tick (tick, day, fundamental, mid, best_bid,
+    best_ask, n_trades, volume, bid_depth, ask_depth, agent_id, agent_type).
+    ``days``: one row per day (day, open, high, low, close, fundamental_close,
+    n_trades, volume, undefined_mid_ticks).
+    ``trades``: the book's trade log.
+    ``agents``: final state per agent.
+    ``summary``: scalar diagnostics (fraction of ticks with no mid-price, ...).
+    """
+
+    seed: int
+    ticks: pd.DataFrame
+    days: pd.DataFrame
+    trades: pd.DataFrame
+    agents: pd.DataFrame
+    summary: Dict[str, float]
+
+
+def build_agents(cfg: Mapping[str, Any], tick_size: float) -> List[Agent]:
+    """Create the agent population from the ``agents`` config block.
+
+    Agent ids are consecutive integers equal to the index in the returned
+    list: fundamentalists first, then trend-followers, then noise traders.
+    """
+    a = cfg["agents"]
+    common = dict(
+        cash=a["initial_cash"],
+        shares=a["initial_shares"],
+        order_size=a["order_size"],
+        tick_size=tick_size,
+    )
+    agents: List[Agent] = []
+    f = a["fundamentalist"]
+    for _ in range(f["count"]):
+        agents.append(Fundamentalist(len(agents), reversion_gain=f["reversion_gain"],
+                                     spread_k_max=f["spread_k_max"], **common))
+    t = a["trend_follower"]
+    for _ in range(t["count"]):
+        agents.append(TrendFollower(len(agents), trend_gain=t["trend_gain"],
+                                    spread_k_max=t["spread_k_max"], **common))
+    n = a["noise_trader"]
+    for _ in range(n["count"]):
+        agents.append(NoiseTrader(len(agents), return_std=n["return_std"],
+                                  spread_k_max=n["spread_k_max"], **common))
+    return agents
+
+
+class Market:
+    """One simulated market: order book, agents, fundamental value, clock."""
+
+    def __init__(self, cfg: Mapping[str, Any], seed: int) -> None:
+        self.cfg = cfg
+        self.seed = int(seed)
+        self.rng = np.random.default_rng(self.seed)
+
+        mm = cfg["market_mechanics"]
+        self.book = OrderBook(tick_size=mm["tick_size"], allow_self_trade=mm["allow_self_trade"])
+        self.tick_size = self.book.tick_size
+
+        time = cfg["time"]
+        self.ticks_per_day: int = int(time["ticks_per_day"])
+        self.order_lifetime_ticks: int = int(time["order_lifetime_days"]) * self.ticks_per_day
+
+        fund = cfg["fundamental"]
+        self.log_fundamental = math.log(float(fund["initial_value"]))
+        self.fundamental_tick_std = float(fund["daily_volatility"]) / math.sqrt(self.ticks_per_day)
+
+        self.agents = build_agents(cfg, self.tick_size)
+        self.n_agents = len(self.agents)
+
+        window = int(cfg["agents"]["trend_follower"]["window_ticks"])
+        self._ma_window: Deque[float] = deque(maxlen=window)
+        self._ma_sum = 0.0
+
+        self.reference_price = float(fund["initial_value"])  # last defined mid
+        self.tick = 0
+        self._tick_rows: List[tuple] = []
+
+    # -- state helpers ----------------------------------------------------
+
+    @property
+    def fundamental(self) -> float:
+        return math.exp(self.log_fundamental)
+
+    def moving_average(self) -> Optional[float]:
+        if not self._ma_window:
+            return None
+        return self._ma_sum / len(self._ma_window)
+
+    def _push_reference(self, price: float) -> None:
+        if len(self._ma_window) == self._ma_window.maxlen:
+            self._ma_sum -= self._ma_window[0]
+        self._ma_window.append(price)
+        self._ma_sum += price
+
+    def current_mid(self) -> Optional[float]:
+        mid_ticks = self.book.mid_price_ticks()
+        return None if mid_ticks is None else mid_ticks * self.tick_size
+
+    # -- one tick ---------------------------------------------------------
+
+    def step(self) -> None:
+        """Advance the simulation by one tick (see module docstring)."""
+        t = self.tick
+        self.book.advance_to(t)
+        if t > 0:
+            self.log_fundamental += self.fundamental_tick_std * self.rng.standard_normal()
+
+        agent_idx = int(self.rng.integers(self.n_agents))
+        agent = self.agents[agent_idx]
+        for order in self.book.active_orders_for_agent(agent.agent_id):
+            self.book.cancel(order.order_id)
+
+        # The moving average is over reference prices *before* this tick's
+        # action, so the signal uses only information already in the market.
+        view = MarketView(
+            tick=t,
+            reference_price=self.reference_price,
+            fundamental=self.fundamental,
+            moving_average=self.moving_average(),
+        )
+        intent = agent.decide(view, self.rng)
+        trades: tuple = ()
+        if intent is not None:
+            result = self.book.submit_limit(
+                agent.agent_id, intent.side, intent.price_ticks, intent.quantity,
+                lifetime_ticks=self.order_lifetime_ticks,
+            )
+            agent.n_orders += 1
+            trades = result.trades
+            self._apply_fills(trades)
+
+        mid = self.current_mid()
+        if mid is not None:
+            self.reference_price = mid
+        self._push_reference(self.reference_price)
+
+        bb, ba = self.book.best_bid(), self.book.best_ask()
+        self._tick_rows.append((
+            t, t // self.ticks_per_day, self.fundamental,
+            math.nan if mid is None else mid,
+            math.nan if bb is None else bb * self.tick_size,
+            math.nan if ba is None else ba * self.tick_size,
+            len(trades), sum(tr.quantity for tr in trades),
+            self.book.bids.total_quantity, self.book.asks.total_quantity,
+            agent.agent_id, agent.type_name,
+        ))
+        self.tick = t + 1
+
+    def _apply_fills(self, trades: tuple) -> None:
+        for tr in trades:
+            price = tr.price_ticks * self.tick_size
+            self.agents[tr.buyer_agent_id].on_fill(Side.BUY, price, tr.quantity)
+            self.agents[tr.seller_agent_id].on_fill(Side.SELL, price, tr.quantity)
+
+    # -- whole run --------------------------------------------------------
+
+    def run(self, n_days: Optional[int] = None) -> SimulationResult:
+        n_days = int(self.cfg["time"]["n_days"] if n_days is None else n_days)
+        if n_days < 1:
+            raise ValueError("n_days must be >= 1")
+        for _ in range(n_days * self.ticks_per_day):
+            self.step()
+        return self.collect()
+
+    def collect(self) -> SimulationResult:
+        """Assemble the result tables from everything recorded so far."""
+        ticks = pd.DataFrame(self._tick_rows, columns=[
+            "tick", "day", "fundamental", "mid", "best_bid", "best_ask",
+            "n_trades", "volume", "bid_depth", "ask_depth", "agent_id", "agent_type",
+        ])
+        days = _daily_table(ticks)
+        trades = self.book.trades_to_dataframe()
+        last_price = self.reference_price
+        agents = pd.DataFrame([
+            dict(agent_id=ag.agent_id, agent_type=ag.type_name, cash=ag.cash, shares=ag.shares,
+                 avg_cost=ag.avg_cost, wealth=ag.wealth(last_price),
+                 n_orders=ag.n_orders, n_fills=ag.n_fills)
+            for ag in self.agents
+        ])
+        n_ticks = len(ticks)
+        summary = {
+            "n_ticks": float(n_ticks),
+            "n_days": float(len(days)),
+            "undefined_mid_fraction": float(ticks["mid"].isna().mean()) if n_ticks else math.nan,
+            "days_without_close": float(days["close"].isna().sum()) if len(days) else math.nan,
+            "n_trades": float(len(trades)),
+            "mean_bid_depth": float(ticks["bid_depth"].mean()) if n_ticks else math.nan,
+            "mean_ask_depth": float(ticks["ask_depth"].mean()) if n_ticks else math.nan,
+        }
+        return SimulationResult(self.seed, ticks, days, trades, agents, summary)
+
+
+def _daily_table(ticks: pd.DataFrame) -> pd.DataFrame:
+    """Aggregate tick rows into one row per day."""
+    if ticks.empty:
+        return pd.DataFrame(columns=["day", "open", "high", "low", "close", "fundamental_close",
+                                     "n_trades", "volume", "undefined_mid_ticks"])
+    g = ticks.groupby("day", sort=True)
+    days = pd.DataFrame({
+        "open": g["mid"].first(),  # first non-NaN mid of the day
+        "high": g["mid"].max(),
+        "low": g["mid"].min(),
+        "close": g["mid"].last(),  # last non-NaN mid of the day
+        "fundamental_close": g["fundamental"].last(),
+        "n_trades": g["n_trades"].sum(),
+        "volume": g["volume"].sum(),
+        "undefined_mid_ticks": g["mid"].apply(lambda s: int(s.isna().sum())),
+    })
+    return days.reset_index()
+
+
+def run_simulation(cfg: Mapping[str, Any], seed: int, n_days: Optional[int] = None) -> SimulationResult:
+    """Convenience wrapper: build a market and run it."""
+    return Market(cfg, seed).run(n_days)
+
+
+def plot_price_path(result: SimulationResult, path: Path | str) -> None:
+    """Save a two-panel figure: daily close and fundamental; daily volume."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    days = result.days
+    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(9, 6), sharex=True,
+                                   gridspec_kw={"height_ratios": [3, 1]})
+    ax1.plot(days["day"], days["close"], lw=0.9, label="Daily close (mid-price)")
+    ax1.plot(days["day"], days["fundamental_close"], lw=0.9, ls="--", label="Fundamental value")
+    ax1.set_ylabel("Price")
+    ax1.legend(loc="best", frameon=False)
+    ax1.set_title(f"Sample price path, seed {result.seed} "
+                  f"(undefined mid {100 * result.summary['undefined_mid_fraction']:.2f}% of ticks)")
+    ax2.bar(days["day"], days["volume"], width=1.0, color="grey")
+    ax2.set_ylabel("Volume")
+    ax2.set_xlabel("Day")
+    fig.tight_layout()
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+def main(argv: Optional[List[str]] = None) -> None:
+    parser = argparse.ArgumentParser(description="Run one market simulation.")
+    parser.add_argument("--config", default=str(DEFAULT_CONFIG_PATH))
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--days", type=int, default=None, help="override time.n_days")
+    parser.add_argument("--plot", default=None, help="save a price-path figure to this file")
+    parser.add_argument("--csv-dir", default=None, help="write tick/day/trade/agent CSVs here")
+    args = parser.parse_args(argv)
+
+    cfg = load_config(args.config)
+    result = run_simulation(cfg, args.seed, args.days)
+    for key, value in result.summary.items():
+        print(f"{key}: {value:.4f}")
+    if args.plot:
+        plot_price_path(result, args.plot)
+        print(f"figure written to {args.plot}")
+    if args.csv_dir:
+        out = Path(args.csv_dir)
+        out.mkdir(parents=True, exist_ok=True)
+        for name in ("ticks", "days", "trades", "agents"):
+            getattr(result, name).to_csv(out / f"{name}_seed{result.seed}.csv", index=False)
+        print(f"CSVs written to {out}")
+
+
+if __name__ == "__main__":
+    main()

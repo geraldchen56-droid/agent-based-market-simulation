@@ -1,10 +1,10 @@
 # Configuration for the agent-based market simulation.
 #
-# Phase 1 only defines the market-mechanics block. Later phases add agents,
-# the fundamental-value process, time structure, circuit breaker, metrics and
-# experiment settings here. Configuration loading and validation are
-# implemented in Phase 2 together with market.py; in Phase 1 the OrderBook
-# constructor takes these values as explicit arguments.
+# Every model parameter lives here. Phase 1 defined market_mechanics; Phase 2
+# added time, fundamental and agents. Later phases add the circuit breaker,
+# metrics and experiment settings. The file is read by config.load_config,
+# which validates every key it knows about. Values marked "placeholder" are
+# provisional until the Phase 3 calibration.
 
 market_mechanics:
   # Reported price per integer price tick. All matching happens in integer
@@ -16,6 +16,59 @@ market_mechanics:
   # Unfilled market-order remainder policy. Only "cancel" is implemented in
   # version 1: whatever cannot be filled immediately is discarded.
   market_order_remainder: cancel
-  # Default limit-order lifetime in ticks (null = good-till-cancelled).
-  # Agents may override per order in later phases.
-  default_order_lifetime_ticks: null
+
+time:
+  # One tick = one agent arrival (one randomly chosen agent acts). A trading
+  # day is ticks_per_day consecutive ticks; day d covers ticks
+  # [d * ticks_per_day, (d + 1) * ticks_per_day).
+  ticks_per_day: 100
+  # Length of a default run in days (the experiments in Phase 5 override it).
+  n_days: 500
+  # Limit orders expire after this many days (lifetime in ticks =
+  # order_lifetime_days * ticks_per_day). An agent also cancels its own
+  # resting order before submitting a new one, so each agent has at most one
+  # order on the book.
+  order_lifetime_days: 1
+
+fundamental:
+  # Starting fundamental value (price units). Also the initial reference
+  # price before the book has ever had a mid-price.
+  initial_value: 100.0
+  # Daily standard deviation of the log fundamental value. The fundamental is
+  # a Gaussian random walk in logs updated every tick with variance
+  # daily_volatility^2 / ticks_per_day, so its daily variance is
+  # daily_volatility^2. Placeholder until Phase 3.
+  daily_volatility: 0.01
+
+agents:
+  # Endowment of every agent at the start of a run. No short-selling and no
+  # borrowing: a sell is capped at shares held, a buy at cash / price.
+  initial_cash: 10000.0
+  initial_shares: 100
+  # Shares per order (capped by the budget constraint).
+  order_size: 10
+
+  fundamentalist:
+    count: 50
+    # Expected log return = reversion_gain * log(fundamental / reference).
+    # Placeholder until Phase 3.
+    reversion_gain: 0.1
+    # Limit price is the expected price shaded by k ~ U(0, spread_k_max):
+    # buys at expected * (1 - k), sells at expected * (1 + k).
+    spread_k_max: 0.01
+
+  trend_follower:
+    count: 50
+    # Expected log return = trend_gain * log(reference / moving average of
+    # the last window_ticks reference prices). Placeholder until Phase 3.
+    trend_gain: 0.5
+    window_ticks: 100
+    spread_k_max: 0.01
+
+  noise_trader:
+    count: 100
+    # Expected log return ~ Normal(0, return_std). Placeholder until Phase 3.
+    return_std: 0.01
+    # Wider shading than the other types so noise traders mostly rest on the
+    # book and supply liquidity.
+    spread_k_max: 0.03

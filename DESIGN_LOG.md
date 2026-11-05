@@ -286,3 +286,245 @@ agents behave when no mid-price exists; default order lifetime.
    Iori (2002). Phase 2 still reports how often the mid-price is undefined;
    if that frequency is not small, this choice must be revisited.
 
+---
+
+## 2026-11-05 - Phase 2: fundamental value, agents and simulation loop
+
+Files: `config.py`, `agents.py`, `market.py`, `config.yaml` (blocks `time`,
+`fundamental`, `agents`), `tests/test_agents.py`, `tests/test_market.py`,
+sample figure `output/price_path_seed0.png`. All eight decisions that Phase 1
+deferred were put to Gerald as options with trade-offs and approved on
+2026-11-05; each is recorded below with the alternatives he was shown.
+
+### 2.1 One tick is one agent arrival; 100 ticks make a day
+
+* **Decision.** Each tick exactly one agent, drawn uniformly at random with
+  replacement, is activated. A trading day is `time.ticks_per_day = 100`
+  consecutive ticks; day `d` is ticks `[100 d, 100 d + 99]`.
+* **Alternatives.** 500 ticks per day (finer intraday resolution, 5x slower
+  runs); synchronous rounds in which every agent acts each tick, 20 rounds
+  per day (Lux and Marchesi 1999, Brock and Hommes 1998 style).
+* **Why.** Sequential random arrivals are how a continuous double auction
+  actually receives orders and are the standard event-driven design for
+  order-book ABMs (Chiarella and Iori 2002). Synchronous rounds would make
+  all trend-followers react to the same signal at the same instant and
+  exaggerate herding. 100 ticks per day keeps a 500-day run at about one
+  second, which matters for the 100-seed sweeps in Phase 5.
+* **Basis.** Source (Chiarella and Iori 2002) for the arrival structure;
+  modelling assumption for the day length.
+* **Consequences.** With N agents, an agent is activated on average every
+  N ticks, i.e. N/100 days. The number of resting orders is bounded by the
+  number of ticks in an order's lifetime (see 2.7), which is what limits
+  book depth.
+
+### 2.2 Activation: one uniformly random agent per tick
+
+* **Decision.** `rng.integers(n_agents)` each tick; no activation-rate
+  parameter and no fixed order.
+* **Alternatives.** All agents each tick in shuffled order; each agent
+  active with probability p per tick.
+* **Why.** Fewest parameters; no first-mover artefact; equivalent to the
+  Poisson arrival assumption of Chiarella and Iori (2002).
+* **Basis.** Source / modelling assumption.
+
+### 2.3 Fundamental value: Gaussian random walk in logs, updated every tick
+
+* **Decision.** `log f_{t+1} = log f_t + (sigma_f / sqrt(T)) * z_t`,
+  `z_t ~ N(0, 1)`, with `sigma_f = fundamental.daily_volatility` and `T`
+  ticks per day, so the log fundamental has daily variance `sigma_f^2`.
+  `f_0 = fundamental.initial_value`.
+* **Alternatives.** Constant fundamental (Chiarella and Iori 2002); a jump
+  once per day; an arithmetic (non-log) walk.
+* **Why.** The specification asks for a Gaussian random walk. Logs keep the
+  fundamental positive and make `log(f/p)` the natural mispricing
+  variable. Updating per tick rather than per day avoids an artificial
+  discontinuity at the day boundary that the circuit breaker (Phase 4,
+  keyed to the day open) could otherwise interact with.
+* **Basis.** Project specification; modelling assumption for the per-tick
+  update. `daily_volatility = 0.01` is a placeholder for Phase 3.
+
+### 2.4 Common decision template (Chiarella and Iori 2002)
+
+* **Decision.** Every agent forms an expected log return `r_hat`, an
+  expected price `p_hat = p_ref * exp(r_hat)`, draws `k ~ U(0, k_max)` and
+  submits one limit order: buy at `p_hat (1 - k)` if `r_hat > 0`, sell at
+  `p_hat (1 + k)` if `r_hat < 0`, nothing if `r_hat = 0`. If the limit
+  crosses the opposite best quote the order trades immediately (the book
+  handles this), otherwise it rests. Market orders are not used by agents.
+* **Alternatives.** Separate market-order and limit-order agents (e.g.
+  pure liquidity providers vs takers); demand functions that choose a
+  quantity proportional to `r_hat` (Brock and Hommes 1998).
+* **Why.** One rule for all types means the only thing that differs across
+  types is the signal, so any difference in outcomes is attributable to the
+  signal and not to a different order-placement mechanism. The shading
+  `k` is what produces both liquidity (small `r_hat` relative to `k` gives
+  a resting order) and price impact (large `r_hat` gives a marketable
+  order), as in Chiarella and Iori (2002).
+* **Basis.** Source. `k_max` per type is a modelling assumption
+  (noise traders 0.03, others 0.01; see 2.9).
+
+### 2.5 Signals
+
+* **Fundamentalist.** `r_hat = g_f * log(f / p_ref)`, `g_f =
+  agents.fundamentalist.reversion_gain` (default 0.1). Expects a fraction
+  `g_f` of the mispricing to close.
+* **Trend-follower.** `r_hat = g_c * log(p_ref / MA_L)`, where `MA_L` is
+  the simple moving average of the last `L = window_ticks` reference prices
+  (default 100 ticks, one day), `g_c = trend_gain` (default 0.5). Positive
+  when price is above its average: momentum. With fewer than one
+  observation in the window the signal is zero and the agent does nothing.
+  The average is taken before the current tick's action, so the agent uses
+  only information already in the market.
+* **Noise trader.** `r_hat ~ N(0, sigma_n)`, `sigma_n = return_std`
+  (default 0.01). Independent of all state.
+* **Alternatives.** Trend signal as the average past return over L ticks
+  (Chiarella and Iori 2002) rather than price-minus-moving-average; the
+  two are equivalent up to scaling for a linear trend and the moving
+  average form is what the specification asks for. Noise could enter as a
+  term added to every agent's expectation rather than as a separate type;
+  separate types are needed because the share of each type is the
+  experimental variable.
+* **Basis.** Source for the forms; the gains are placeholders until
+  Phase 3 calibration (Cont 2001 stylised facts).
+
+### 2.6 Reference price: last defined mid-price
+
+* **Decision.** `p_ref` is the most recent defined mid-price in price units,
+  or `f_0` before any mid-price has existed. It is updated after each tick.
+  When a side of the book is empty the mid is `NaN` in the record but
+  agents still act on `p_ref`, which refills the empty side.
+* **Alternatives.** Skip the tick when there is no mid (nobody refills an
+  empty book); use the fundamental as reference (pulls the price towards
+  the fundamental exactly when the market is stressed, masking crashes);
+  use the last trade price (bid-ask bounce).
+* **Why.** Keeps agents acting on market information; the undefined-mid
+  state is self-correcting and its frequency is measured
+  (`summary["undefined_mid_fraction"]`, `days["undefined_mid_ticks"]`).
+* **Basis.** Modelling assumption, approved by Gerald.
+
+### 2.7 Order lifetime one day; an agent cancels before re-submitting
+
+* **Decision.** `lifetime_ticks = order_lifetime_days * ticks_per_day` (100).
+  On activation an agent first cancels any order it still has resting, so
+  it holds at most one order at a time.
+* **Alternatives.** No cancellation (several resting orders per agent,
+  stale quotes linger, as in Chiarella and Iori 2002 where orders only
+  expire); longer lifetime (5 days).
+* **Why.** An agent's quote then always reflects its current view, which
+  is the cleanest interpretation and what Phase 4's loss-averse agents
+  need. It also makes the budget constraint (2.8) provably sufficient.
+* **Basis.** Modelling assumption, approved by Gerald.
+* **Consequences.** At most 100 orders can be resting at once (one new
+  order per tick, each living 100 ticks), so depth is bounded; the
+  population size and the noise traders' shading set how close the book
+  gets to that bound (2.9).
+
+### 2.8 No short-selling, no borrowing; constraint checked at submission
+
+* **Decision.** Every agent starts with `initial_cash` (10 000) and
+  `initial_shares` (100). A sell order is capped at shares held and a buy
+  at `floor(cash / limit_price)`, with `order_size` (10) as the normal
+  quantity. An order that would be zero is not submitted.
+* **Alternatives.** No wealth constraint (Chiarella and Iori 2002);
+  bounded inventory allowing short positions.
+* **Why.** Positions and wealth stay bounded, which keeps the crash
+  statistics of Phase 3 and 5 interpretable, and the average-cost reference
+  point (2.10) is always defined for a long-only holder. The constraint is
+  sufficient, not only necessary: since each agent has at most one order
+  on the book (2.7) and the book never fills a limit order at a worse price
+  than its limit (Phase 1, trades at the resting price), cash or shares
+  reserved at submission are always available at execution. A violation
+  raises `RuntimeError` in `Agent.on_fill`, which the tests exercise.
+* **Basis.** Modelling assumption, approved by Gerald.
+
+### 2.9 Population and liquidity: measured, not assumed
+
+* **Decision.** Defaults 50 fundamentalists, 50 trend-followers, 100 noise
+  traders; noise traders shade with `k_max = 0.03` (others 0.01); trend
+  gain 0.5.
+* **How chosen.** A scan over population sizes, shading and gains (seed 0,
+  200 days) measured the share of ticks with no mid-price. With 30/30/40
+  agents, `k_max = 0.02` and trend gain 1.0 it was 13%, with a whole side
+  of the book emptying when trend-followers all crossed the spread in the
+  same direction. The approved defaults give 0.05% (seed 0, 500 days) and
+  0.04% to 0.54% over seeds 0 to 4, no day without a close, mean resting
+  depth about 280 shares per side and about 15 trades a day.
+* **Why these levers.** More agents raise the number of resting orders
+  towards the lifetime bound of 2.7 at no cost in run time (cost is per
+  tick, not per agent); wider noise shading makes noise traders rest more
+  often, which is their intended role; the lower trend gain stops a 1%
+  deviation from the moving average turning every trend-follower into an
+  aggressor at once.
+* **Basis.** Modelling assumption, chosen to satisfy Gerald's condition
+  from Phase 1. The test `test_baseline_book_rarely_empties` fails if the
+  share rises above 2%. All values remain placeholders for Phase 3.
+
+### 2.10 Position accounting: average cost of the current holding
+
+* **Decision.** `avg_cost` is the volume-weighted average purchase price of
+  shares currently held, updated on every buy, unchanged on a sell, reset to
+  `None` when the holding reaches zero. Endowed shares carry zero cost
+  basis.
+* **Alternatives.** Last purchase price; FIFO lots.
+* **Why.** Standard reference point in prospect-theory trading models
+  (Kahneman and Tversky 1979 define gains and losses against a reference
+  point; the purchase price is the usual choice) and simple to explain.
+  Phase 4 reads it. The zero-cost endowment is a known simplification: the
+  initial 100 shares are treated as "house money"; Phase 4 may instead
+  initialise `avg_cost` to `f_0` and that choice is logged as open.
+* **Basis.** Source for the reference point; modelling assumption for the
+  endowment.
+
+### 2.11 Rounding to the nearest tick
+
+* **Decision.** `price_ticks = max(1, round(price / tick_size))`.
+* **Alternatives.** Round in the agent's favour (buys down, sells up).
+* **Why.** Unbiased; buy and sell orders with the same target land on the
+  same tick. Approved by Gerald.
+* **Basis.** Software convention.
+
+### 2.12 Mid-price sampled every tick; close is the last defined mid
+
+* **Decision.** The mid is recorded after each tick's action (`NaN` if
+  undefined). Daily open / high / low / close are the first / max / min /
+  last defined mid of the day; a day with no defined mid has `NaN` close
+  and is counted in `summary["days_without_close"]`. Daily returns (Phase 3)
+  are log changes in closes.
+* **Alternatives.** Close as the last trade price (undefined on tradeless
+  days, bid-ask bounce); end-of-day sampling only (no intraday series, but
+  the Phase 4 circuit breaker needs one).
+* **Basis.** Market-microstructure convention, approved by Gerald.
+
+### 2.13 Order of events within a tick (software)
+
+1. `book.advance_to(t)` removes orders expiring at `t`.
+2. The fundamental takes its random-walk step (not at `t = 0`).
+3. One agent is drawn; it cancels its resting order.
+4. It receives a `MarketView` (reference price, fundamental, moving
+   average) and may submit one limit order.
+5. Fills are credited to both counterparties (`Agent.on_fill`).
+6. Mid, best quotes, depth, trades and volume are recorded; `p_ref` and the
+   moving-average window are updated.
+
+Everything random is drawn from one `numpy.random.default_rng(seed)`, so a
+run is fully determined by `(config, seed)`; tests check this.
+
+### Observations on the sample path (seed 0, 500 days)
+
+Daily log-return standard deviation about 1% (seeds 0 to 4: 0.85% to
+1.36%), excess kurtosis 3 to 10, first-order autocorrelation of absolute
+returns 0.09 to 0.18 (volatility clustering present), but first-order
+autocorrelation of raw returns about +0.34, which is far above the near-zero
+value in real daily data (Cont 2001). The momentum rule with a one-day
+window is the obvious cause. This is a Phase 3 calibration item (candidates:
+lower trend gain, longer window, larger noise share), not a Phase 2 bug.
+
+### Known limitations after Phase 2
+
+* No burn-in: the book starts empty and the first few ticks have no mid.
+  Phase 3 should discard an initial window before computing statistics.
+* Agents never use market orders; all aggression comes from crossing
+  limit orders.
+* Order size is fixed (10 shares, capped by budget); no size heterogeneity.
+* Trend-followers share one window length; Chiarella and Iori (2002) draw
+  heterogeneous horizons. Listed as an extension.
