@@ -86,11 +86,15 @@ agents:
     order_lifetime_ticks: 50
 
 analysis:
-  # Run length and burn-in (Phase 3): each run is n_days days, the first
-  # burn_in_days are discarded and the rest analysed (2,000 days, about 8
-  # trading years). burn_in_check_days lists the burn-ins of the appendix
-  # sensitivity check.
-  n_days: 2100
+  # Run length and burn-in: each run is n_days days, the first burn_in_days
+  # are discarded and the rest analysed. Shortened on 2026-11-06 from 2,100
+  # days (2,000 analysed) to 600 (500 analysed, about two trading years),
+  # with four times the seeds so the analysed days per configuration are
+  # unchanged. Long runs drift: trend-followers lose wealth over the run and
+  # the price level wanders away from where cash and shares were sized
+  # (DESIGN_LOG 3b.4). burn_in_check_days lists the burn-ins of the
+  # appendix sensitivity check.
+  n_days: 600
   burn_in_days: 100
   burn_in_check_days: [50, 100, 250]
   crash:
@@ -107,8 +111,9 @@ calibration:
   # excess kurtosis, lag-1 return autocorrelation, |r| autocorrelation at
   # lags 1, 5, 10, 20. Free: reversion_gain, trend_gain, noise return_std,
   # max_window_days. Each evaluation averages n_seeds runs with seeds
-  # 0 .. n_seeds - 1 (common random numbers).
-  n_seeds: 20
+  # 0 .. n_seeds - 1 (common random numbers). 80 seeds of 500 analysed days
+  # (was 20 of 2,000; DESIGN_LOG 3b.5).
+  n_seeds: 80
   real_data:
     # Daily index closes with columns Date and Adj Close (data/README.md).
     path: data/sp500_daily.csv
@@ -143,7 +148,8 @@ experiments:
   # calibrated baseline and a given share means the same number of
   # trend-followers in both sweeps.
   trend_follower_share:
-    n_seeds: 100
+    # 400 seeds of 500 analysed days (was 100 of 2,000; DESIGN_LOG 3b.5).
+    n_seeds: 400
     main:
       # Trend-followers replace fundamentalists; noise traders unchanged.
       replace: fundamentalist

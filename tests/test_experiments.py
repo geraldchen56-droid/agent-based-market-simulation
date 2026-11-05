@@ -379,3 +379,33 @@ def test_cache_key_changes_with_inputs(cfg):
     c2 = copy.deepcopy(c)
     c2["agents"]["noise_trader"]["count"] += 1
     assert k != ex.level_cache_key(c2, [0, 1], 80, 10, crash, 0)
+
+
+# -- wealth shares (DESIGN_LOG 3b.4) ----------------------------------------------
+
+
+def test_wealth_shares_start_at_headcount_shares_and_sum_to_one(cfg):
+    from market import Market
+
+    c = ex.population_for_share(cfg, 0.3, "fundamentalist")
+    m = Market(c, 0)
+    w = ex.wealth_shares(m)
+    assert sum(w.values()) == pytest.approx(1.0)
+    # Equal endowments valued at f_0 = the reference price before any trade.
+    assert w["trend_follower"] == pytest.approx(30 / 200)
+    assert w["noise_trader"] == pytest.approx(100 / 200)
+
+
+def test_run_one_matches_run_simulation(cfg):
+    from market import run_simulation
+
+    c = copy.deepcopy(cfg)
+    c["analysis"]["n_days"], c["analysis"]["burn_in_days"] = 40, 10
+    an = c["analysis"]
+    crash = dict(an["crash"], hill_tail_fraction=an["hill_tail_fraction"])
+    out = ex.run_one((c, 3, 40, 10, crash, True))
+    ref = run_simulation(c, 3, 40).days["close"].to_numpy()[10:]
+    np.testing.assert_array_equal(np.asarray(out["path"]["close"]), ref)
+    m = out["moments"]
+    assert 0.0 <= m["trend_follower_wealth_share_end"] <= 1.0
+    assert sum(m[f"{t}_wealth_share_start"] for t in ex.AGENT_TYPES) == pytest.approx(1.0)

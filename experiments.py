@@ -76,7 +76,7 @@ from scipy import optimize, special, stats
 
 import metrics
 from config import DEFAULT_CONFIG_PATH, load_config
-from market import run_simulation
+from market import Market
 
 RESULTS_DIR = Path(__file__).with_name("results")
 AGENT_TYPES = ("fundamentalist", "trend_follower", "noise_trader")
@@ -85,6 +85,7 @@ OUTCOMES: List[str] = [
     "n_crashes", "mean_crash_drawdown", "mean_crash_duration", "max_drawdown",
     "volatility", "excess_kurtosis", "ac_r_1", "ac_abs_1", "ac_abs_5", "ac_abs_10", "ac_abs_20",
     "hill_tail_index", "mean_abs_mispricing", "undefined_mid_fraction",
+    "trend_follower_wealth_share_start", "trend_follower_wealth_share_end",
 ]
 
 
@@ -185,11 +186,35 @@ def crash_records(closes: np.ndarray, fundamentals: np.ndarray, net: pd.DataFram
     return out
 
 
+def wealth_shares(market: Market) -> Dict[str, float]:
+    """Each agent type's share of total mark-to-market wealth (cash plus
+    shares valued at the current reference price). The headcount share is
+    fixed, but with no borrowing an agent's orders are capped by what it
+    owns, so this is the share of the market each type can actually move
+    (DESIGN_LOG 3b.4)."""
+    p = market.reference_price
+    w = {t: 0.0 for t in AGENT_TYPES}
+    for ag in market.agents:
+        w[ag.type_name] += ag.cash + ag.shares * p
+    total = sum(w.values())
+    return {t: v / total for t, v in w.items()}
+
+
 def run_one(args: Tuple[Dict[str, Any], int, int, int, Dict[str, Any], bool]) -> Dict[str, Any]:
     """Simulate one seed and reduce it to the per-run outcomes, the crash
     records and (optionally) the daily close / fundamental path."""
     cfg, seed, n_days, burn_in, crash, keep_path = args
-    result = run_simulation(cfg, seed, n_days)
+    # Stepping the market by hand is the same tick sequence as
+    # run_simulation; it only lets the wealth shares be read at the end of
+    # the burn-in as well as at the end of the run (DESIGN_LOG 3b.4).
+    m = Market(cfg, seed)
+    for _ in range(burn_in * m.ticks_per_day):
+        m.step()
+    share_start = wealth_shares(m)
+    for _ in range((n_days - burn_in) * m.ticks_per_day):
+        m.step()
+    share_end = wealth_shares(m)
+    result = m.collect()
     days = result.days.iloc[burn_in:].reset_index(drop=True)
     closes = days["close"].to_numpy(dtype=float)
     fund = days["fundamental_close"].to_numpy(dtype=float)
@@ -203,6 +228,8 @@ def run_one(args: Tuple[Dict[str, Any], int, int, int, Dict[str, Any], bool]) ->
     m["mean_abs_mispricing"] = mean_abs_mispricing(closes, fund)
     for t in AGENT_TYPES:
         m[f"{t}_net_per_day_all"] = float(net[t].mean())
+        m[f"{t}_wealth_share_start"] = share_start[t]
+        m[f"{t}_wealth_share_end"] = share_end[t]
     out: Dict[str, Any] = {"moments": m, "crashes": recs}
     if keep_path:
         out["path"] = {"close": closes.tolist(), "fundamental": fund.tolist()}
@@ -727,10 +754,12 @@ def finalise_phase4(cfg: Mapping[str, Any], out: Path) -> bool:
     plot_rate_vs_share(main_s, rob_s,
                        float(targets["drawdowns"]["crashes_per_1000_days"]) if targets else float("nan"),
                        out / "phase4_crash_rate_vs_share.png")
-    plot_rate_vs_share(main_s, rob_s,
-                       float(targets["drawdowns"]["max_drawdown"]) if targets else float("nan"),
+    # No S&P 500 line here: the real maximum drawdown is over 36 years and
+    # is not comparable with one over a run's analysed window.
+    n_analysed = int(cfg["analysis"]["n_days"]) - int(cfg["analysis"]["burn_in_days"])
+    plot_rate_vs_share(main_s, rob_s, float("nan"),
                        out / "phase4_max_drawdown_vs_share.png", key="max_drawdown",
-                       ylabel="Maximum drawdown over 2,000 days")
+                       ylabel=f"Maximum drawdown over {n_analysed:,} days")
     paths_df = pd.read_csv(out / "phase4_paths_main.csv")
     paths = {float(s): {"close": g["close"].tolist(), "fundamental": g["fundamental"].tolist()}
              for s, g in paths_df.groupby("share")}
