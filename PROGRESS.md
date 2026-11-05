@@ -12,8 +12,8 @@ the full build specification is the project brief Gerald supplies.
 | 1 | Order book, matching engine, cancellation, expiry, trade log, tests | **Done** (2026-11-05, 76 tests) |
 | 2 | Fundamental value, fundamentalist / trend-follower / noise agents, tick and day structure, simulation loop, sample price path | **Done** (2026-11-05, 120 tests pass in total) |
 | 3 | metrics.py, S&P 500 data, method-of-simulated-moments calibration, validation | **Done** (2026-11-05, 151 tests pass in total) |
-| 4 | Loss-averse trend-followers, circuit breaker, then the headline trend-follower-share experiment | Next |
-| 5 | Experiments, seeds, statistics, robustness | Not started |
+| 4 | Loss-averse trend-followers, circuit breaker, each with tests | Next |
+| 5 | experiments.py: headline loss-averse-share x circuit-breaker sweep, supporting trend-follower-share sweep, robustness, CIs and tests | Not started |
 | 6 | plots.py, full README, final documentation | Not started |
 
 ## Decisions already made (do not re-open without Gerald)
@@ -68,11 +68,23 @@ Phase 3 (approved 2026-11-05, DESIGN_LOG "Phase 3 decisions" and 3.1 to
    5, 10, 20. Free: `g_f`, `g_c`, `sigma_n`, `L_max`. Held out: Hill tail
    index, `ac_abs` decay to lag 50.
 5. Endowed shares have cost basis `f_0` (`agents.endowment_cost_basis`).
-6. Headline experiment (Phase 4, replaces the Phase 5 sweep in the original
-   brief as the primary result): trend-follower share 0% to 40% in 5% steps,
-   200 agents, fundamentalist to noise ratio 1:2, 50 seeds per step,
-   calibrated parameters. Outcomes: crashes per 1,000 days, mean and
-   maximum drawdown, excess kurtosis, volatility clustering.
+6. Experiments (revised 2026-11-05; Gerald delegated the choice, see
+   below). Both sweeps run in Phase 5, after Phase 4 builds the agents and
+   the breaker.
+   * **Headline (answers the research question):** share of loss-averse
+     trend-followers 0% to 50% in 10% steps, circuit breaker off and on,
+     at least 100 seeds per configuration, calibrated parameters.
+     Robustness on breaker threshold, halt length and lambda.
+   * **Supporting (shows the baseline crash mechanism):** trend-follower
+     share 0% to 40% in 10% steps (coarsened from 5%), 200 agents,
+     fundamentalist to noise ratio 1:2, 50 seeds per step.
+   * Outcomes for both: crashes per 1,000 days, mean and maximum drawdown,
+     excess kurtosis, volatility clustering; means, 95% CIs, significance
+     tests.
+   * Why: the original approval made the trend-follower sweep the headline,
+     but the paper's research question is about loss aversion and the
+     circuit breaker, so that sweep is kept as the mechanism check rather
+     than the main result.
 
 ## Calibration outcome (Phase 3)
 
