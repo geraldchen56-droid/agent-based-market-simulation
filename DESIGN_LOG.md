@@ -766,3 +766,46 @@ statistics), `results/burn_in_check.csv`, `results/validation_abs_acf.csv`
 and the figure `results/validation_abs_acf.png` (absolute-return
 autocorrelation to lag 50, real versus model). `metrics.py` is also a
 command-line tool for per-seed tables.
+
+### 3.10 Calibration result and what it says about the model
+
+* **Result.** `g_f = 2.095`, `g_c = 0.118`, `sigma_n = 0.00633`, `L_max =
+  45` (`results/calibration_result.json`). Grid best `J = 344`; Nelder-Mead
+  `J = 287` after the 80-evaluation cap, with the last ten evaluations
+  within 4% of the best. The grid value of the same starting point was 339
+  because `exp(log x)` differs from `x` in the last bit and the simulation
+  is chaotic in that bit; the difference (1.5%) is the scale of evaluation
+  noise even under common random numbers.
+* **Fit.** See the table in `PROGRESS.md` and
+  `results/moments_comparison.csv`. Volatility (+2.9 se), kurtosis (-0.9
+  se), lag-1 absolute-return autocorrelation (+0.2 se) and the held-out
+  Hill index (-0.9 se) are matched. Not matched: `ac_r_1 = +0.32` versus
+  -0.08 (gap 15 se; this single moment is 78% of the objective), and the
+  slow decay of volatility clustering (model autocorrelation of `|r|` is
+  0.15 / 0.13 / 0.08 at lags 5 / 10 / 20 against 0.33 / 0.28 / 0.22, and
+  zero by lag 50 against 0.14; `results/validation_abs_acf.png`).
+* **Interpretation.** The optimiser pushed `g_f` to 2 (fundamentalists
+  jump almost to the fundamental in one order), which is the only free
+  lever on `ac_r_1`, and lengthened `L_max` to 45 days, which is the lever
+  on clustering at long lags: a trend-follower with a 45-day window keeps
+  reacting to a shock for 45 days. The two pull against each other
+  (longer windows raise `ac_r_1`), and the compromise leaves both short.
+  Lux and Marchesi (1999) obtain long-memory clustering from switching
+  between strategies, which this model does not have; Chiarella and Iori
+  (2002) report positive return autocorrelation at short horizons with
+  only chartists and fundamentalists, so the residual is a known property
+  of this family rather than a bug.
+* **Crash statistics (descriptive).** 3.6 crashes per 1,000 days at the
+  15% threshold (S&P 500: 0.77), 7.4 at 10% (2.5), 2.1 at 20% (0.33); mean
+  crash severity 24% (22%), worst 35% (30%), maximum drawdown 50% (57%).
+  The model crashes roughly five times too often with realistic severity,
+  a consequence of a daily volatility 18% above the S&P 500's and of thin
+  depth (about 300 shares a side) relative to order flow.
+* **Burn-in.** `results/burn_in_check.csv`: burn-ins of 50, 100 and 250
+  days change no target moment by more than 0.01 (autocorrelations), 0.2
+  (kurtosis) or 0.0002 (volatility).
+* **Consequence for Phase 4.** The headline experiment compares
+  configurations within the model, so the unmatched moments bias the
+  level of crash frequency, not necessarily the treatment effect. The
+  open options (accept and state; add `fundamental.daily_volatility` as a
+  fifth free parameter) are listed in `PROGRESS.md` for Gerald.
