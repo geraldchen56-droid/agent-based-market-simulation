@@ -1,0 +1,159 @@
+{
+  "poisson_linear": {
+    "family": "poisson",
+    "model": "linear",
+    "knot": null,
+    "loglik": -2308.574237019665,
+    "n": 1300,
+    "dispersion": 1.8952738849209272,
+    "alpha": 0.0,
+    "converged": true,
+    "coef": {
+      "intercept": -1.7576586646216035,
+      "share": 6.993594443592169
+    },
+    "se": {
+      "intercept": 0.06490182463774184,
+      "share": 0.12894430035688179
+    },
+    "rate_ratio_per_10pp": 2.0124631998593427,
+    "rate_ratio_per_10pp_ci": [
+      1.9622393792809225,
+      2.0639725068978394
+    ],
+    "share_z": 54.23732901908696,
+    "share_p": 0.0
+  },
+  "negative_binomial_linear": {
+    "family": "negative_binomial",
+    "model": "linear",
+    "knot": null,
+    "loglik": -2097.1186290240526,
+    "n": 1300,
+    "dispersion": 1.112683186159888,
+    "alpha": 0.3634930013800341,
+    "converged": true,
+    "coef": {
+      "intercept": -2.4187359236973984,
+      "share": 8.526386063285873
+    },
+    "se": {
+      "intercept": 0.10153381877414824,
+      "share": 0.22637962690205068
+    },
+    "rate_ratio_per_10pp": 2.345828410679707,
+    "rate_ratio_per_10pp_ci": [
+      2.2440184273443937,
+      2.452257461568313
+    ],
+    "share_z": 37.66410511390694,
+    "share_p": 1.92277460184384e-310
+  },
+  "family_used": "negative_binomial",
+  "quadratic": {
+    "family": "negative_binomial",
+    "model": "quadratic",
+    "knot": null,
+    "loglik": -1999.5968690718305,
+    "n": 1300,
+    "dispersion": 3.5517930158014273,
+    "alpha": 0.11343832896470325,
+    "converged": true,
+    "coef": {
+      "intercept": -5.567700514854262,
+      "share": 26.46590443009982,
+      "share_sq": -22.794056369125524
+    },
+    "se": {
+      "intercept": 0.2997036992084297,
+      "share": 1.430902355369701,
+      "share_sq": 1.649729921369746
+    },
+    "rate_ratio_per_10pp": 14.105861821460454,
+    "rate_ratio_per_10pp_ci": [
+      10.656111542897689,
+      18.6724150667091
+    ],
+    "share_z": 18.495954200356213,
+    "share_p": 2.2256761306826767e-76
+  },
+  "hinge": {
+    "family": "negative_binomial",
+    "model": "hinge",
+    "knot": 0.5,
+    "loglik": -1909.6781796715445,
+    "n": 1300,
+    "dispersion": 1.6103321129912747,
+    "alpha": 0.03739499372405562,
+    "converged": true,
+    "coef": {
+      "intercept": -3.3788210127478653,
+      "share": 11.445504842238126,
+      "hinge": -16.306666078216004
+    },
+    "se": {
+      "intercept": 0.11285908880939899,
+      "share": 0.2564801710149812,
+      "hinge": 0.6671805516503291
+    },
+    "rate_ratio_per_10pp": 3.1410290973137727,
+    "rate_ratio_per_10pp_ci": [
+      2.987032353778808,
+      3.3029651579402897
+    ],
+    "share_z": 44.62530103962534,
+    "share_p": 0.0,
+    "slope_before_knot": 11.445504842238126,
+    "slope_after_knot": -4.861161235977878
+  },
+  "hinge_by_knot": {
+    "0.05": -2097.118073279632,
+    "0.1": -2096.8778624718234,
+    "0.15": -2095.331144997354,
+    "0.2": -2091.3026761867222,
+    "0.25": -2082.9949788076106,
+    "0.3": -2067.380028858361,
+    "0.35": -2043.5274428850876,
+    "0.4": -2005.5945037296524,
+    "0.45": -1939.7790376046603,
+    "0.5": -1909.6781796715445,
+    "0.55": -1996.4013532274973
+  },
+  "lr_quadratic": {
+    "statistic": 195.0435199044441,
+    "p_chi2_1": 2.5206542291805534e-44
+  },
+  "lr_hinge": {
+    "statistic": 374.8808987050161,
+    "p_chi2_1_nominal": 1.6199055948737408e-83,
+    "note": "knot searched over interior levels; nominal p-value is anti-conservative"
+  },
+  "hinge_knot_bootstrap": {
+    "median": 0.5,
+    "ci95": [
+      0.5,
+      0.5
+    ],
+    "distribution": {
+      "0.05": 0.0,
+      "0.1": 0.0,
+      "0.15": 0.0,
+      "0.2": 0.0,
+      "0.25": 0.0,
+      "0.3": 0.0,
+      "0.35": 0.0,
+      "0.4": 0.0,
+      "0.45": 0.004,
+      "0.5": 0.996,
+      "0.55": 0.0
+    }
+  },
+  "acceleration": {
+    "detected": false,
+    "knot": null,
+    "slope_before": 11.445504842238126,
+    "slope_after": -4.861161235977878
+  },
+  "excluded_illiquid_shares": [],
+  "liquidity_limit": 0.02
+}

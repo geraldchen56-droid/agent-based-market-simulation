@@ -1,0 +1,164 @@
+{
+  "poisson_linear": {
+    "family": "poisson",
+    "model": "linear",
+    "knot": null,
+    "loglik": -1243.7813900443273,
+    "n": 1000,
+    "dispersion": 2.2232550238276074,
+    "alpha": 0.0,
+    "converged": true,
+    "coef": {
+      "intercept": -3.6603501564820844,
+      "share": 12.303557655323972
+    },
+    "se": {
+      "intercept": 0.13856081732453282,
+      "share": 0.34670434257429056
+    },
+    "rate_ratio_per_10pp": 3.4224469083737787,
+    "rate_ratio_per_10pp_ci": [
+      3.197603792269065,
+      3.66310012170877
+    ],
+    "share_z": 35.48717493403652,
+    "share_p": 7.75190062887213e-276
+  },
+  "negative_binomial_linear": {
+    "family": "negative_binomial",
+    "model": "linear",
+    "knot": null,
+    "loglik": -1153.664985361574,
+    "n": 1000,
+    "dispersion": 1.4284156742453278,
+    "alpha": 0.5715465472954819,
+    "converged": true,
+    "coef": {
+      "intercept": -3.5002556041941184,
+      "share": 11.82755868061003
+    },
+    "se": {
+      "intercept": 0.16335985302784145,
+      "share": 0.4475544527434923
+    },
+    "rate_ratio_per_10pp": 3.2633551983491604,
+    "rate_ratio_per_10pp_ci": [
+      2.989287890495632,
+      3.5625498582629906
+    ],
+    "share_z": 26.427083024439888,
+    "share_p": 6.693508982185294e-154
+  },
+  "family_used": "negative_binomial",
+  "quadratic": {
+    "family": "negative_binomial",
+    "model": "quadratic",
+    "knot": null,
+    "loglik": -1148.4963805778557,
+    "n": 1000,
+    "dispersion": 1.307402978369186,
+    "alpha": 0.5616027919073932,
+    "converged": true,
+    "coef": {
+      "intercept": -2.7582022202817904,
+      "share": 5.703651400423652,
+      "share_sq": 10.556369741545707
+    },
+    "se": {
+      "intercept": 0.2565744738315661,
+      "share": 1.8459876628315697,
+      "share_sq": 3.1722968649596885
+    },
+    "rate_ratio_per_10pp": 1.7689128344332496,
+    "rate_ratio_per_10pp_ci": [
+      1.2318924424911022,
+      2.54003718822658
+    ],
+    "share_z": 3.0897559692651426,
+    "share_p": 0.002003210100436243
+  },
+  "hinge": {
+    "family": "negative_binomial",
+    "model": "hinge",
+    "knot": 0.15,
+    "loglik": -1147.5464731754776,
+    "n": 1000,
+    "dispersion": 1.299982630415724,
+    "alpha": 0.5615381864174632,
+    "converged": true,
+    "coef": {
+      "intercept": -2.5207777303582413,
+      "share": 3.6699363753256935,
+      "hinge": 9.202103220939945
+    },
+    "se": {
+      "intercept": 0.2806411580056291,
+      "share": 2.1538755010159383,
+      "hinge": 2.458010690256024
+    },
+    "rate_ratio_per_10pp": 1.443388735572143,
+    "rate_ratio_per_10pp_ci": [
+      0.9463280816812176,
+      2.201531458598689
+    ],
+    "share_z": 1.7038758152895377,
+    "share_p": 0.08840429012289187,
+    "slope_before_knot": 3.6699363753256935,
+    "slope_after_knot": 12.872039596265639
+  },
+  "hinge_by_knot": {
+    "0.05": -1149.443258453998,
+    "0.1": -1147.6677014091656,
+    "0.15": -1147.5464731754776,
+    "0.2": -1148.0970484201175,
+    "0.25": -1149.1638515400896,
+    "0.3": -1150.7050544860883,
+    "0.35": -1151.3323219214437,
+    "0.4": -1151.5255085413833
+  },
+  "lr_quadratic": {
+    "statistic": 10.33720956743673,
+    "p_chi2_1": 0.0013037495982818777
+  },
+  "lr_hinge": {
+    "statistic": 12.237024372192991,
+    "p_chi2_1_nominal": 0.00046850485273486716,
+    "note": "knot searched over interior levels; nominal p-value is anti-conservative"
+  },
+  "hinge_knot_bootstrap": {
+    "median": 0.15,
+    "ci95": [
+      0.05,
+      0.3
+    ],
+    "distribution": {
+      "0.05": 0.06,
+      "0.1": 0.396,
+      "0.15": 0.26,
+      "0.2": 0.204,
+      "0.25": 0.048,
+      "0.3": 0.014,
+      "0.35": 0.002,
+      "0.4": 0.016
+    }
+  },
+  "acceleration": {
+    "detected": true,
+    "knot": 0.15,
+    "slope_before": 3.6699363753256935,
+    "slope_after": 12.872039596265639
+  },
+  "included_shares": [
+    0.0,
+    0.05,
+    0.1,
+    0.15,
+    0.2,
+    0.25,
+    0.3,
+    0.35,
+    0.4,
+    0.45
+  ],
+  "note": "Sensitivity check: main sweep restricted to liquid levels (undefined mid <= 2%)."
+}
