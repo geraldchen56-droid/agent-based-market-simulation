@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Small Fears - a playable post on how a little fear of losing can shake a market</title>
+<meta name="description" content="A playable post on how a little fear of losing can shake a whole market.">
+<meta property="og:title" content="Small Fears">
+<meta property="og:description" content="A playable post on how a little fear of losing can shake a whole market.">
+<style>
+:root{
+  --paper:#ffffff; --ink:#333333; --soft:#999999; --faint:#e6e6e6;
+  --anchor:#3fae7c; --chaser:#ee5a8f; --worrier:#8b6ad9; --noise:#a7b2c0;
+  --worth:#f2b134; --crash:#fbe3e3;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);
+  font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;font-weight:300;
+  font-size:25px;line-height:1.4}
+main{max-width:800px;margin:0 auto;padding:0 16px 80px}
+p{margin:0 0 30px}
+b,strong{font-weight:700}
+em{font-style:italic}
+a{color:inherit}
+.big{font-weight:700;margin:40px 0}
+.quote{font-weight:700;text-align:center;margin:40px 0}
+.say{color:var(--soft);font-size:20px;text-align:center;line-height:1.3;margin:50px 0 10px}
+.play{margin:0 auto 50px;text-align:center}
+.play canvas{display:block;margin:0 auto;max-width:100%;touch-action:none}
+.ctl{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px 22px;
+  font-size:18px;color:#666;margin-top:12px}
+.ctl label{display:flex;align-items:center;gap:8px}
+.ctl output{min-width:3.2em;text-align:left;font-weight:700;color:var(--ink)}
+.stats{font-size:18px;color:#666;margin-top:6px}
+.stats b{color:var(--ink)}
+button{font:inherit;font-size:18px;font-weight:700;color:var(--ink);background:#f2f2f2;
+  border:2px solid #ddd;border-radius:24px;padding:6px 20px;cursor:pointer}
+button:hover{background:#e9e9e9}
+button:focus-visible,input:focus-visible{outline:3px solid var(--worth);outline-offset:2px}
+input[type=range]{width:180px;accent-color:#666}
+input[type=checkbox]{width:20px;height:20px;accent-color:#666}
+.title{margin:30px auto 10px}
+h1{font-size:76px;line-height:1;font-weight:700;letter-spacing:-1px;text-align:center;margin:0 0 6px}
+.sub{font-size:22px;color:var(--soft);text-align:center;margin:0 0 40px}
+.wrap h2{font-size:25px;font-weight:700;margin:70px 0 20px}
+.wrap ol{padding-left:0;list-style:none;margin:0}
+.wrap li{margin:0 0 30px}
+footer{font-size:16px;line-height:1.55;color:#666;margin-top:70px;border-top:2px solid var(--faint);padding-top:30px}
+footer p{margin:0 0 18px}
+footer b{color:var(--ink)}
+@media (max-width:600px){
+  body{font-size:20px} h1{font-size:50px} .say{font-size:17px} .sub{font-size:18px}
+  input[type=range]{width:140px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<main>
+
+<div class="play title" id="intro"></div>
+<h1>Small Fears</h1>
+<p class="sub">a playable post on how a little fear of losing can shake a whole market</p>
+
+<p class="big">This is a story about how a few ordinary habits can turn a calm market into a crashing one.</p>
+
+<p>Meet the traders. They all buy and sell the same stock, and every one of them is perfectly reasonable. Each follows one simple rule. Let's meet them one at a time.</p>
+
+<p>First, the <b style="color:var(--anchor)">anchors</b>. They have a rough idea of what the stock is really worth, and they don't care much about anything else.</p>
+<p class="quote">"I buy when the price is below what it's worth. I sell when it's above."</p>
+<p class="say">drag the price up and down:</p>
+<div class="play" id="meetAnchor"></div>
+
+<p>Then the <b style="color:var(--chaser)">chasers</b>. They don't know or care what the stock is worth. They just watch which way it's heading.</p>
+<p class="quote">"If the price is above its recent average, it's going up. Buy!"</p>
+<p class="say">drag the price again. watch the dotted average:</p>
+<div class="play" id="meetChaser"></div>
+
+<p>And finally the <b style="color:#7d8896">noise traders</b>. They buy and sell for their own reasons: rent is due, a hunch, a birthday. They're the background hum of the market, and they keep it liquid.</p>
+<div class="play" id="meetNoise"></div>
+
+<p>Harmless, right? The anchors pull the price toward what it's worth. The noise traders keep things moving. The chasers just go with the flow. Put them all in one market and...</p>
+
+<p class="say">press run. the dashed line is what the stock is really worth.<br>(run it a few times. what happens?)</p>
+<div class="play" id="market1"></div>
+
+<p>Most of the time the price wanders close to what it's worth. Then every so often it runs away. A small rise pulls the chasers in, their buying pushes the price higher, which pulls in more chasers. When it turns, the same thing happens on the way down.</p>
+
+<p class="big">Nobody wants a bubble. The bubble comes from everyone following their rule at once.</p>
+
+<p>So how much does it depend on the chasers? Swap some anchors for chasers and find out.</p>
+
+<p class="say">use the slider to change how many traders are chasers:</p>
+<div class="play" id="market2"></div>
+
+<p>More chasers, more wild swings. The anchors are what drag the price back, and when there are too few of them, nothing does.</p>
+
+<p>But real people are messier than a single rule. In 1979, Kahneman and Tversky found that losing $100 feels about twice as bad as winning $100 feels good. Economists call it <b>loss aversion</b>. So let's give some chasers a new feeling.</p>
+
+<p>Meet the <b style="color:var(--worrier)">worriers</b>. They chase trends just like the chasers do, but they remember what they paid.</p>
+<p class="quote">"Losses hurt me about twice as much as gains feel good. If I'm down, get me out!"</p>
+<p class="say">this worrier bought at the line. drag the price below it:</p>
+<div class="play" id="meetWorrier"></div>
+
+<p>On its own, that's just being careful. But a worrier selling pushes the price down, which puts other worriers underwater, so they sell too. One person's caution becomes everyone's problem.</p>
+
+<p class="say">turn some chasers into worriers. watch the crash counter:</p>
+<div class="play" id="market3"></div>
+
+<p>Did the falls get sharper? Fear spreads in a way greed doesn't, because losses only show up once the price is already falling.</p>
+
+<p>So what can a market do about it? Many stock exchanges use a <b>circuit breaker</b>: if prices fall too far in one day, trading stops and everyone gets a moment to calm down. Here's a simple version.</p>
+<p class="quote">"If the price falls 7% from today's open, nobody trades for the rest of the day."</p>
+
+<p class="say">switch the circuit breaker on and off. run each a few times.<br>does it actually help?</p>
+<div class="play" id="market4"></div>
+
+<p>Honestly? It's not obvious. A pause can stop a panic snowballing. But the worriers are still underwater when trading starts again the next morning, and the fear is still there. Sometimes the breaker only postpones the fall.</p>
+
+<p>That's the question my research paper is trying to answer properly, with thousands of runs and real statistics. This page is the toy version. So, finally, a big ol' sandbox to play around in.</p>
+
+<p class="say">mix your own market:</p>
+<div class="play" id="sandbox"></div>
+
+<section class="wrap">
+<h2>Wrapping up:</h2>
+<ol>
+<li><b>1. Simple rules, complicated markets.</b><br>No trader here wants a crash. Crashes come from how their rules feed into each other, and you can't see that by looking at any one trader alone.</li>
+<li><b>2. Fear compounds.</b><br>Loss aversion is a sensible feeling for one person. In a crowd, one worrier's selling is the next worrier's loss, and that's how a dip becomes a crash.</li>
+<li><b>3. Fixes have side effects.</b><br>A circuit breaker sounds like an obvious fix. Whether it really helps depends on what traders do once the market reopens. That's worth testing before we trust it.</li>
+</ol>
+</section>
+
+<div class="play" id="outro"></div>
+
+<p style="text-align:center">Thanks for playing!</p>
+
+<footer>
+<p><b>What this is.</b> A simplified version of the model in my research paper on agent-based markets. Here, traders adjust their holdings each step and the price moves with their net buying. The full model in <a href="https://github.com/geraldchen56-droid/agent-based-market-simulation">the paper's repository</a> uses a real limit order book with individual orders, calibrated against S&amp;P 500 data. Numbers on this page are for playing with, not quoting.</p>
+<p><b>Reading.</b> Kahneman &amp; Tversky (1979), <em>Prospect Theory: An Analysis of Decision under Risk</em>. Brock &amp; Hommes (1998), <em>Heterogeneous beliefs and routes to chaos in a simple asset pricing model</em>. Lux &amp; Marchesi (1999), <em>Scaling and criticality in a stochastic multi-agent model of a financial market</em>. Chiarella &amp; Iori (2002), <em>A simulation analysis of the microstructure of double auction markets</em>. Cont (2001), <em>Empirical properties of asset returns: stylized facts and statistical issues</em>.</p>
+<p><b>Thanks.</b> The playable-post format comes from <a href="https://ncase.me/polygons">Parable of the Polygons</a> by Vi Hart and Nicky Case.</p>
+<p>Made by Gerald Chen, 2026.</p>
+</footer>
+</main>
+
+<script>
+(function(){
+"use strict";
+var C={anchor:"#3fae7c",chaser:"#ee5a8f",worrier:"#8b6ad9",noise:"#a7b2c0",ink:"#333",soft:"#999",worth:"#f2b134",crash:"#fbe3e3",faint:"#e6e6e6"};
+var TYPES=["anchor","chaser","noise","worrier"];
+var reduce=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------- canvas helpers ---------- */
+function makeCanvas(host,w,h){
+  var c=document.createElement("canvas");host.appendChild(c);
+  var ctx=c.getContext("2d");
+  function fit(){var cw=Math.min(w,host.clientWidth||w),d=window.devicePixelRatio||1;
+    c.style.width=cw+"px";c.style.height=(h*cw/w)+"px";c.width=Math.round(cw*d);c.height=Math.round(h*cw/w*d);
+    ctx.setTransform(c.width/w,0,0,c.height/h,0,0);}
+  fit();window.addEventListener("resize",fit);
+  return {c:c,ctx:ctx,w:w,h:h,fit:fit};
+}
+function pointer(cv,e){var r=cv.c.getBoundingClientRect();return{x:(e.clientX-r.left)*cv.w/r.width,y:(e.clientY-r.top)*cv.h/r.height};}
+function el(tag,attrs,parent){var e=document.createElement(tag);for(var k in attrs){if(k==="text")e.textContent=attrs[k];else e.setAttribute(k,attrs[k]);}if(parent)parent.appendChild(e);return e;}
+function visible(node,cb){if(!("IntersectionObserver" in window)){cb(true);return;}
+  new IntersectionObserver(function(es){es.forEach(function(x){cb(x.isIntersecting);});}).observe(node);}
+
+/* ---------- characters ---------- */
+function shape(ctx,type,x,y,s){
+  ctx.beginPath();
+  if(type==="anchor"){ctx.arc(x,y,s,0,7);}
+  else if(type==="chaser"||type==="worrier"){ctx.moveTo(x,y-s*1.18);ctx.lineTo(x+s*1.05,y);ctx.lineTo(x,y+s*1.18);ctx.lineTo(x-s*1.05,y);ctx.closePath();}
+  else{for(var i=0;i<6;i++){var a=Math.PI/6+i*Math.PI/3;ctx[i?"lineTo":"moveTo"](x+s*1.05*Math.cos(a),y+s*1.05*Math.sin(a));}ctx.closePath();}
+}
+/* mood: -1 (miserable) .. 1 (delighted); panic adds sweat; sleep for halted */
+function drawChar(ctx,type,x,y,s,mood,t,opt){
+  opt=opt||{};
+  var bob=0,shake=0;
+  if(!reduce&&!opt.sleep){if(mood>0.35)bob=-Math.abs(Math.sin(t*6+x))*s*0.18;if(opt.panic)shake=Math.sin(t*40+y)*s*0.06;}
+  x+=shake;y+=bob;
+  ctx.save();
+  shape(ctx,type,x,y,s);ctx.fillStyle=C[type];ctx.fill();
+  ctx.fillStyle="#fff";ctx.strokeStyle="#fff";ctx.lineCap="round";ctx.lineWidth=Math.max(1.4,s*0.13);
+  var ex=s*0.32,ey=y-s*0.12,er=Math.max(1.2,s*0.11);
+  if(opt.sleep){ctx.beginPath();ctx.moveTo(x-ex-er,ey);ctx.lineTo(x-ex+er,ey);ctx.moveTo(x+ex-er,ey);ctx.lineTo(x+ex+er,ey);ctx.stroke();}
+  else{var big=opt.panic?1.45:1;ctx.beginPath();ctx.arc(x-ex,ey,er*big,0,7);ctx.arc(x+ex,ey,er*big,0,7);ctx.fill();}
+  var my=y+s*0.3,mw=s*0.34,curve=Math.max(-1,Math.min(1,mood))*s*0.22;
+  ctx.beginPath();
+  if(opt.panic){ctx.ellipse(x,my+s*0.04,s*0.13,s*0.17,0,0,7);ctx.fill();}
+  else{ctx.moveTo(x-mw,my-curve*0.4);ctx.quadraticCurveTo(x,my+curve*1.2,x+mw,my-curve*0.4);ctx.stroke();}
+  if(opt.panic){ctx.fillStyle="#7cc4f2";ctx.beginPath();var sx=x+s*0.95,sy=y-s*0.75;ctx.moveTo(sx,sy-s*0.28);
+    ctx.quadraticCurveTo(sx+s*0.2,sy+s*0.02,sx,sy+s*0.12);ctx.quadraticCurveTo(sx-s*0.2,sy+s*0.02,sx,sy-s*0.28);ctx.fill();}
+  ctx.restore();
+}
+function bubble(ctx,x,y,text,col){
+  ctx.save();ctx.font="700 22px Helvetica Neue, Helvetica, Arial, sans-serif";
+  var w=ctx.measureText(text).width+28,h=40;
+  ctx.fillStyle="#fff";ctx.strokeStyle=col;ctx.lineWidth=3;
+  ctx.beginPath();if(ctx.roundRect)ctx.roundRect(x-w/2,y-h,w,h,18);else ctx.rect(x-w/2,y-h,w,h);
+  ctx.fill();ctx.stroke();
+  ctx.beginPath();ctx.moveTo(x-8,y-1.5);ctx.lineTo(x,y+11);ctx.lineTo(x+8,y-1.5);ctx.fillStyle="#fff";ctx.fill();
+  ctx.beginPath();ctx.moveTo(x-8,y);ctx.lineTo(x,y+11);ctx.lineTo(x+8,y);ctx.strokeStyle=col;ctx.stroke();
+  ctx.fillStyle=col;ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(text,x,y-h/2+1);ctx.restore();
+}
+
+/* ---------- toy market engine ---------- */
+function rng(seed){var s=seed>>>0||1;return function(){s^=s<<13;s>>>=0;s^=s>>>17;s^=s<<5;s>>>=0;return s/4294967296;};}
+function gauss(r){var u=0;while(!u)u=r();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*r());}
+var BASE={anchor:20,chaser:20,worrier:0,noise:40,gf:8,gc:6,sn:0.4,beta:0.25,pn:0.004,fvol:0.01,lam:2.25,gl:6,cb:false,cbT:0.07};
+function Market(o,seed){
+  var r=rng(seed),S=10,Q0=10,A=[];
+  function add(type,n){for(var i=0;i<n;i++)A.push({type:type,g:0.6+0.8*r(),w:5+Math.floor(r()*26),q:Q0,cost:1,mood:0,nz:0,ord:0,slot:0});}
+  add("anchor",o.anchor);add("chaser",o.chaser);add("worrier",o.worrier);add("noise",o.noise);
+  for(var i=A.length-1;i>0;i--){var j=Math.floor(r()*(i+1)),tmp=A[i];A[i]=A[j];A[j]=tmp;}
+  var N=Math.max(1,A.length);
+  var m={A:A,logF:0,logP:0,closes:[1],hist:[],day:0,crashes:0,inCrash:false,worst:0,halted:false,haltDays:0,o:o};
+  m.step=function(){
+    var open=m.logP;m.halted=false;
+    for(var s=0;s<S;s++){
+      m.logF+=o.fvol/Math.sqrt(S)*gauss(r);
+      if(m.halted)continue;
+      var Z=0,c=m.closes;
+      for(var k=0;k<A.length;k++){var a=A[k],sig=0;
+        if(a.type==="anchor")sig=o.gf*(m.logF-m.logP);
+        else if(a.type==="noise"){a.nz=0.7*a.nz+o.sn*gauss(r);sig=a.nz;}
+        else{var w=Math.min(a.w,c.length),ma=0;for(var i2=c.length-w;i2<c.length;i2++)ma+=c[i2];ma/=w;
+          sig=o.gc*(m.logP-Math.log(ma));
+          if(a.type==="worrier"&&a.q>0.5){var L=Math.log(a.cost)-m.logP;if(L>0)sig-=o.lam*o.gl*L;}}
+        var target=Math.max(0,Math.min(3*Q0,Q0*(1+a.g*sig)));a.ord=0.25*(target-a.q);Z+=a.ord;}
+      m.logP+=o.beta*Z/(N*Q0)+o.pn*gauss(r);
+      var P2=Math.exp(m.logP);
+      for(k=0;k<A.length;k++){a=A[k];if(a.ord>0)a.cost=(a.cost*a.q+P2*a.ord)/(a.q+a.ord);a.q+=a.ord;if(a.q<0.5)a.cost=P2;
+        a.mood=a.q>0.5?Math.log(P2/a.cost):0;}
+      if(o.cb&&m.logP-open<Math.log(1-o.cbT)){m.halted=true;m.haltDays++;}
+    }
+    var P=Math.exp(m.logP);m.closes.push(P);if(m.closes.length>60)m.closes.shift();
+    m.day++;
+    var pk=Math.max.apply(null,m.closes),dd=P/pk-1;if(dd<m.worst)m.worst=dd;
+    var startCrash=false;if(!m.inCrash&&dd<-0.2){m.inCrash=true;m.crashes++;startCrash=true;}
+    if(m.inCrash&&dd>-0.1)m.inCrash=false;
+    m.hist.push({p:P,f:Math.exp(m.logF),crash:m.inCrash,halt:m.halted});if(m.hist.length>300)m.hist.shift();
+  };
+  return m;
+}
+
+/* ---------- full market widget ---------- */
+var seedCounter=11;
+function marketWidget(id,cfg){
+  var host=document.getElementById(id),cv=makeCanvas(host,800,470),ctx=cv.ctx;
+  var stats=el("div",{"class":"stats","aria-live":"polite"},host);
+  var ctl=el("div",{"class":"ctl"},host);
+  var params=Object.assign({},BASE,cfg.fixed||{});
+  var runBtn=el("button",{type:"button",text:"run"},ctl);
+  var resetBtn=el("button",{type:"button",text:"reset"},ctl);
+  (cfg.sliders||[]).forEach(function(sd){
+    var lab=el("label",{},ctl);el("span",{text:sd.label},lab);
+    var inp=el("input",{type:"range",min:sd.min,max:sd.max,step:sd.step||1,value:sd.value,"aria-label":sd.label},lab);
+    var out=el("output",{},lab);
+    function apply(){var v=+inp.value;sd.set(params,v);out.textContent=sd.fmt?sd.fmt(v):v;}
+    inp.addEventListener("input",function(){apply();reset();});apply();
+  });
+  (cfg.toggles||[]).forEach(function(tg){
+    var lab=el("label",{},ctl);var inp=el("input",{type:"checkbox"},lab);el("span",{text:tg.label},lab);
+    inp.checked=!!tg.value;tg.set(params,inp.checked);
+    inp.addEventListener("change",function(){tg.set(params,inp.checked);reset();});
+  });
+  var m,running=false,shown=false,t0=performance.now(),DAYS=1000;
+  function reset(){m=Market(params,seedCounter+=7);for(var i=0;i<(cfg.warm||0);i++)m.step();running=false;runBtn.textContent="run";draw();}
+  runBtn.addEventListener("click",function(){if(m.day>=DAYS)reset();running=!running;runBtn.textContent=running?"pause":"run";if(running)loop();});
+  resetBtn.addEventListener("click",reset);
+  visible(host,function(v){shown=v;if(v)loop();});
+  function loop(){if(!running||!shown)return;
+    for(var i=0;i<2;i++)if(m.day<DAYS)m.step();
+    if(m.day>=DAYS){running=false;runBtn.textContent="run again";}
+    draw();requestAnimationFrame(loop);}
+  function draw(){
+    var t=(performance.now()-t0)/1000;
+    ctx.clearRect(0,0,800,470);
+    var X0=60,X1=780,Y0=20,Y1=220,H=m.hist;
+    var lo=Infinity,hi=-Infinity;H.forEach(function(d){lo=Math.min(lo,d.p,d.f);hi=Math.max(hi,d.p,d.f);});
+    if(!H.length){lo=0.8;hi=1.25;}
+    var pad=(hi-lo)*0.12+0.02;lo-=pad;hi+=pad;
+    function X(i){return X0+(X1-X0)*i/299;} function Y(v){return Y1-(Y1-Y0)*(v-lo)/(hi-lo);}
+    // crash shading and halts
+    H.forEach(function(d,i){if(d.crash){ctx.fillStyle=C.crash;ctx.fillRect(X(i)-1.3,Y0,2.6,Y1-Y0);}});
+    ctx.strokeStyle=C.faint;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(X0,Y1);ctx.lineTo(X1,Y1);ctx.stroke();
+    ctx.fillStyle=C.soft;ctx.font="300 15px Helvetica Neue, Helvetica, Arial, sans-serif";ctx.textAlign="right";ctx.textBaseline="middle";
+    [lo+pad,hi-pad].forEach(function(v){ctx.fillText("$"+(v*100).toFixed(0),X0-10,Y(v));});
+    if(H.length>1){
+      ctx.setLineDash([7,6]);ctx.strokeStyle=C.worth;ctx.lineWidth=3;ctx.beginPath();
+      H.forEach(function(d,i){ctx[i?"lineTo":"moveTo"](X(i),Y(d.f));});ctx.stroke();ctx.setLineDash([]);
+      ctx.strokeStyle=C.ink;ctx.lineWidth=3;ctx.lineJoin="round";ctx.beginPath();
+      H.forEach(function(d,i){ctx[i?"lineTo":"moveTo"](X(i),Y(d.p));});ctx.stroke();
+      ctx.fillStyle="#d64545";H.forEach(function(d,i){if(d.halt){ctx.beginPath();ctx.arc(X(i),Y1+8,3,0,7);ctx.fill();}});
+    }
+    // crowd
+    var A=m.A,cols=20,rows=Math.ceil(A.length/cols)||1,cw=36,top=250,rh=Math.min(44,200/rows);
+    var left=400-cols*cw/2+cw/2;
+    A.forEach(function(a,i){var cx=left+(i%cols)*cw,cy=top+Math.floor(i/cols)*rh+rh/2;
+      var mood=a.q>0.5?Math.max(-1,Math.min(1,a.mood*25)):0.15;
+      var panic=a.type==="worrier"&&a.mood<-0.05&&a.q>0.5;
+      drawChar(ctx,a.type,cx,cy,Math.min(14,rh*0.36),mood,t,{panic:panic,sleep:m.halted});});
+    var last=H.length?H[H.length-1].p:1;
+    stats.innerHTML="day <b>"+m.day+"</b> &nbsp; price <b>$"+(last*100).toFixed(0)+"</b> &nbsp; crashes <b>"+m.crashes+"</b> &nbsp; biggest fall <b>"+Math.round(-m.worst*100)+"%</b>"+(params.cb?" &nbsp; days halted <b>"+m.haltDays+"</b>":"");
+  }
+  reset();
+  // idle animation so faces stay alive when paused
+  (function idle(){if(shown&&!running&&!reduce)draw();setTimeout(function(){requestAnimationFrame(idle);},120);})();
+}
+
+/* ---------- meet widgets ---------- */
+function meetWidget(id,kind){
+  var host=document.getElementById(id),cv=makeCanvas(host,800,260),ctx=cv.ctx,t0=performance.now();
+  var r=rng(kind.length*31+5),path=[],v=100;
+  for(var i=0;i<24;i++){v+=gauss(r)*1.6;path.push(v);}
+  var price=kind==="worrier"?100:path[path.length-1],dragging=false,shown=false;
+  if(kind==="worrier"){path=path.map(function(p,i){return 92+i*0.35+Math.sin(i)*1.2;});}
+  var worth=100,X0=70,X1=470,Y0=30,Y1=230,lo=78,hi=122;
+  function Y(p){return Y1-(Y1-Y0)*(p-lo)/(hi-lo);} function P(y){return lo+(hi-lo)*(Y1-y)/(Y1-Y0);}
+  function X(i){return X0+(X1-X0)*i/24;}
+  function set(e){var p=pointer(cv,e);price=Math.max(lo+2,Math.min(hi-2,P(p.y)));}
+  if(kind!=="noise"){
+    cv.c.addEventListener("pointerdown",function(e){dragging=true;cv.c.setPointerCapture(e.pointerId);set(e);});
+    cv.c.addEventListener("pointermove",function(e){if(dragging)set(e);});
+    cv.c.addEventListener("pointerup",function(){dragging=false;});
+    cv.c.style.cursor="ns-resize";cv.c.tabIndex=0;cv.c.setAttribute("aria-label","price chart; use up and down arrow keys to move the price");
+    cv.c.addEventListener("keydown",function(e){if(e.key==="ArrowUp"){price=Math.min(hi-2,price+1);e.preventDefault();}if(e.key==="ArrowDown"){price=Math.max(lo+2,price-1);e.preventDefault();}});
+  }
+  var noiseSay="",noiseT=0;
+  visible(host,function(s){shown=s;});
+  function frame(){
+    requestAnimationFrame(frame);if(!shown)return;
+    var t=(performance.now()-t0)/1000;ctx.clearRect(0,0,800,260);
+    var pts=path.slice();
+    if(kind==="noise"){price=100+Math.sin(t*0.8)*6+Math.sin(t*2.1)*2;}
+    pts.push(price);
+    var ma=0,w=10;for(var i=pts.length-w;i<pts.length;i++)ma+=pts[i];ma/=w;
+    ctx.strokeStyle=C.faint;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(X0,Y1);ctx.lineTo(X1,Y1);ctx.stroke();
+    ctx.font="300 16px Helvetica Neue, Helvetica, Arial, sans-serif";ctx.fillStyle=C.soft;ctx.textBaseline="middle";ctx.textAlign="right";
+    if(kind==="anchor"){ctx.setLineDash([7,6]);ctx.strokeStyle=C.worth;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(X0,Y(worth));ctx.lineTo(X1,Y(worth));ctx.stroke();ctx.setLineDash([]);
+      ctx.fillStyle=C.worth;ctx.fillText("worth",X0-8,Y(worth));}
+    if(kind==="chaser"){ctx.setLineDash([2,6]);ctx.strokeStyle=C.chaser;ctx.lineWidth=3;ctx.beginPath();
+      for(var j=w-1;j<pts.length;j++){var m2=0;for(var k=j-w+1;k<=j;k++)m2+=pts[k];m2/=w;ctx[j===w-1?"moveTo":"lineTo"](X(j),Y(m2));}ctx.stroke();ctx.setLineDash([]);
+      ctx.fillStyle=C.chaser;ctx.fillText("average",X0-8,Y(ma));}
+    if(kind==="worrier"){ctx.setLineDash([7,6]);ctx.strokeStyle=C.worrier;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(X(16),Y(100));ctx.lineTo(X1,Y(100));ctx.stroke();ctx.setLineDash([]);
+      ctx.fillStyle=C.worrier;ctx.textAlign="left";ctx.fillText("bought here",X(16),Y(100)-16);}
+    ctx.strokeStyle=C.ink;ctx.lineWidth=3;ctx.lineJoin="round";ctx.beginPath();
+    pts.forEach(function(p,i){ctx[i?"lineTo":"moveTo"](X(i),Y(p));});ctx.stroke();
+    if(kind!=="noise"){ctx.fillStyle="#fff";ctx.strokeStyle=C.ink;ctx.lineWidth=3;ctx.beginPath();ctx.arc(X(24),Y(price),9,0,7);ctx.fill();ctx.stroke();}
+    // character
+    var say="",col=C[kind],mood=0,panic=false,cx=640,cy=170;
+    if(kind==="anchor"){var d=(worth-price)/worth;mood=Math.max(-1,Math.min(1,Math.abs(d)*12-0.2));
+      say=d>0.03?"buy!":d<-0.03?"sell!":"seems fair";}
+    if(kind==="chaser"){var d2=(price-ma)/ma;mood=Math.max(-1,Math.min(1,d2*20));say=d2>0.01?"buy!":d2<-0.01?"sell!":"hmm...";}
+    if(kind==="noise"){if(t-noiseT>1.6){noiseT=t;var opts=["buy!","sell!","rent's due","feeling lucky","sell!","buy!"];noiseSay=opts[Math.floor(Math.random()*opts.length)];}say=noiseSay;mood=0.4;}
+    if(kind==="worrier"){var g=(price-100)/100,feel=g>=0?g:2.25*g;mood=Math.max(-1,Math.min(1,feel*12));panic=g<-0.04;
+      say=panic?"get me out!":g<0?"uh oh...":g>0.03?"nice":"hmm...";
+      // feelings meter
+      ctx.fillStyle=C.soft;ctx.textAlign="center";ctx.font="300 15px Helvetica Neue, Helvetica, Arial, sans-serif";
+      ctx.fillText("money",705,30);ctx.fillText("feeling",768,30);
+      var base=125,scale=3.2;
+      [[705,g*100,C.ink],[768,feel*100,g<0?"#d64545":C.anchor]].forEach(function(b){var hgt=Math.max(-85,Math.min(85,b[1]*scale));
+        ctx.fillStyle=b[2];ctx.fillRect(b[0]-12,hgt>0?base-hgt:base,24,Math.abs(hgt));});
+      ctx.strokeStyle=C.faint;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(680,base);ctx.lineTo(795,base);ctx.stroke();
+      cx=585;
+    }
+    drawChar(ctx,kind,cx,cy,44,mood,t,{panic:panic});
+    if(say)bubble(ctx,cx,cy-68,say,col);
+  }
+  frame();
+}
+
+/* ---------- intro and outro crowds ---------- */
+function crowd(id,h,happyAll){
+  var host=document.getElementById(id),cv=makeCanvas(host,800,h),ctx=cv.ctx,t0=performance.now(),shown=false;
+  var r=rng(h*13+1),folk=[],ty=["anchor","chaser","noise","worrier","anchor","chaser","noise","noise"];
+  for(var i=0;i<26;i++){var row=i%2,tp=ty[Math.floor(r()*ty.length)];folk.push({type:tp,x:40+i*28.5+(r()-0.5)*8,y:h*(row?0.68:0.38)+(r()-0.5)*h*0.12,s:row?22:17,ph:r()*6});}
+  folk.sort(function(a,b){return a.y-b.y;});
+  visible(host,function(s){shown=s;});
+  (function f(){requestAnimationFrame(f);if(!shown)return;var t=(performance.now()-t0)/1000;ctx.clearRect(0,0,800,h);
+    folk.forEach(function(p){var mood=happyAll?0.8:Math.sin(t*0.6+p.ph);drawChar(ctx,p.type,p.x,p.y,p.s,mood,t+p.ph,{panic:!happyAll&&p.type==="worrier"&&mood<-0.6});});})();
+}
+
+/* ---------- build the page ---------- */
+crowd("intro",200,false);
+meetWidget("meetAnchor","anchor");
+meetWidget("meetChaser","chaser");
+meetWidget("meetNoise","noise");
+meetWidget("meetWorrier","worrier");
+marketWidget("market1",{});
+marketWidget("market2",{sliders:[{label:"chasers",min:0,max:40,value:20,set:function(p,v){p.chaser=v;p.anchor=40-v;},fmt:function(v){return v+" of 40";}}]});
+marketWidget("market3",{sliders:[{label:"worriers",min:0,max:100,step:10,value:0,set:function(p,v){p.worrier=Math.round(20*v/100);p.chaser=20-p.worrier;},fmt:function(v){return v+"%";}}]});
+marketWidget("market4",{fixed:{worrier:8,chaser:12},toggles:[{label:"circuit breaker",value:true,set:function(p,v){p.cb=v;}}]});
+marketWidget("sandbox",{sliders:[
+  {label:"anchors",min:0,max:40,value:20,set:function(p,v){p.anchor=v;}},
+  {label:"chasers",min:0,max:40,value:12,set:function(p,v){p.chaser=v;}},
+  {label:"worriers",min:0,max:40,value:8,set:function(p,v){p.worrier=v;}},
+  {label:"noise",min:0,max:60,value:40,set:function(p,v){p.noise=v;}},
+  {label:"loss aversion",min:1,max:4,step:0.25,value:2.25,set:function(p,v){p.lam=v;},fmt:function(v){return v.toFixed(2)+"x";}},
+  {label:"breaker at",min:3,max:15,value:7,set:function(p,v){p.cbT=v/100;},fmt:function(v){return v+"%";}}],
+  toggles:[{label:"circuit breaker",value:false,set:function(p,v){p.cb=v;}}]});
+crowd("outro",180,true);
+})();
+</script>
+</body>
+</html>

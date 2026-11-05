@@ -63,6 +63,7 @@ It rewrites the four calibrated values in `config.yaml` and fills
 | `plots.py` | Figures from saved results | Phase 6 |
 | `config.yaml` | All model and experiment parameters | grows each phase |
 | `tests/` | Automated tests | grows each phase |
+| `playable/index.html` | Small Fears: a playable explainer of the model for general readers (simplified, self-contained page) | done |
 | `DESIGN_LOG.md` | Dated record of material design decisions | grows each phase |
 
 ## Order book conventions (Phase 1)
