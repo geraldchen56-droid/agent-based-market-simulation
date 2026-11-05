@@ -32,18 +32,26 @@ integer tick prices, integer share quantities, book-owned integer clock
 with `advance_to(tick)`, expiry at the start of tick `t + L`, mid-price is
 `None` when a side is empty, invalid orders raise exceptions.
 
+Approved by Gerald on 2026-11-05 for Phase 2 (details in DESIGN_LOG,
+"Phase 2 decisions approved"):
+
+4. One tick = one agent arrival; 100 ticks form a trading day.
+5. Activation: exactly one agent per tick, drawn uniformly at random
+   (with replacement) from the whole population.
+6. No short-selling and no borrowing: an agent cannot sell more shares
+   than it holds or buy more than its cash covers.
+7. When the mid-price is undefined, an acting agent uses the last valid
+   mid-price as its reference price.
+
 ## Open decisions for Phase 2 (to be presented as options before coding)
 
-* What one tick represents and how many ticks form a trading day.
-* Agent activation order within a tick (all agents each tick, or a random
-  subset; sequential in random order or fixed order).
 * How agents round a desired price to an integer tick.
 * When in the tick the mid-price is sampled, and what the daily close is.
-* How an agent acts when no mid-price exists.
-* Whether agents may short-sell or borrow; position and cash constraints.
 * Default limit-order lifetime; whether agents cancel stale orders before
   submitting new ones.
 * How positions and entry prices are tracked (needed by Phase 4).
+* Initial cash and share endowments (now binding, given decision 6), and
+  whether resting orders reserve cash/shares when placed.
 
 ## Working rules carried forward
 

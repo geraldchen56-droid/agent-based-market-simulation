@@ -257,3 +257,32 @@ Decisions deferred to Phase 2, where they become relevant: what one tick
 represents and how many ticks form a day; agent activation order within a
 tick; how agents round prices to ticks; when the mid-price is sampled; how
 agents behave when no mid-price exists; default order lifetime.
+
+### Phase 2 decisions approved by Gerald on 2026-11-05
+
+1. **One tick = one agent arrival; 100 ticks per trading day.** Event-time
+   clock in which each tick is a single decision, following the sequential
+   arrival design of Chiarella and Iori (2002). 100 ticks keeps a day cheap
+   to simulate, so long histories and 100+ seeds per configuration stay
+   feasible, while giving enough intraday events for the circuit breaker's
+   day-open reference. The value lives in config.yaml so it can be varied.
+   Alternatives: all agents act each tick; calendar-time ticks with Poisson
+   arrivals; more ticks per day.
+2. **One agent per tick, uniform random selection.** Each agent is equally
+   likely to act, so a strategy's share of the population equals its
+   expected share of order flow. That makes the Phase 5 treatment variable
+   (loss-averse share 0-50%) interpretable directly as a share of decisions.
+   It also avoids the artefacts of a fixed activation order. Alternatives:
+   all agents each tick in random order; strategy-specific arrival rates.
+3. **No short-selling, no borrowing.** Agents trade only from the shares and
+   cash they hold. This keeps wealth bounded and the model easy to defend.
+   Known consequence, to be stated in the paper's limitations: in a
+   downturn, selling pressure is capped by holdings, which may damp crash
+   severity relative to a market with shorting. Candidate robustness check
+   (Extensions, not built): a capped short position.
+4. **No mid-price: use the last valid mid as reference.** Keeps agents
+   acting when one side of the book is empty, which in turn lets the book
+   refill. Close to the last-traded-price reference used in Chiarella and
+   Iori (2002). Phase 2 still reports how often the mid-price is undefined;
+   if that frequency is not small, this choice must be revisited.
+
