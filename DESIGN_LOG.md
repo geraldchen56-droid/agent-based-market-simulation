@@ -1026,3 +1026,84 @@ population mix changes.
   gaps and flags are written so the paper can say which facts hold at
   which share. Three standard errors is the tolerance used for Gate B in
   the brief.
+
+---
+
+## Proposed later phase (NOT built, NOT approved for build): loss-averse trend-followers and circuit breaker
+
+Recorded 2026-11-05 from Gerald's answers. Phase 4 (above) is the
+trend-follower share experiment; this section specifies the phase after
+it. Nothing here is implemented; items marked *open* still need Gerald's
+answer before code is written. Parameter values assume the Phase 3b
+calibration once it is final.
+
+### P.1 Treatment: share of loss-averse trend-followers
+
+* **Decision (Gerald).** The share is a share of the trend-follower group,
+  not of all agents. The calibrated population (fundamentalists /
+  trend-followers / noise traders) is kept fixed; a fraction
+  `s in {0, 0.1, ..., 0.5}` of the trend-followers is converted to the
+  loss-averse type, chosen at random once per run from the seed.
+* **Why.** Holding the number of momentum traders fixed isolates loss
+  aversion from "more momentum", which the Phase 4 trend-follower sweep
+  already measures.
+* **Alternative.** A share of all 200 agents, replacing other types; it
+  confounds loss aversion with a change in the calibrated mix.
+
+### P.2 Loss-averse trend-follower (proposal)
+
+* **Value function.** Prospect theory (Kahneman and Tversky 1979):
+  `v(x) = x^alpha` for gains, `v(x) = -lambda * (-x)^beta` for losses, with
+  `lambda = 2.25` and `alpha = beta = 0.88` (the parameter estimates are
+  Tversky and Kahneman 1992). `x` is the unrealised return of the current
+  holding against its reference point.
+* **Reference point.** Volume-weighted average cost of the current holding
+  (Phase 2, DESIGN_LOG 2.10), endowed shares at `f_0` (Phase 3 decision 5).
+* **How it enters the decision.** *Open.* The candidates, to put to Gerald
+  with trade-offs:
+  1. Loss-scaled signal: the trend signal is multiplied by
+     `1 + (lambda - 1) * 1[x < 0]` when it points in the direction that
+     reduces the losing position, so selling into a falling market is
+     more aggressive when underwater (panic selling).
+  2. Disposition rule: when `x < 0` the agent declines to sell unless the
+     signal exceeds a threshold scaled by `lambda` (Shefrin and Statman
+     1985), which dampens rather than amplifies falls.
+  3. Utility-based choice among buy / hold / sell using `v` of the
+     expected next-day return; most faithful, hardest to explain.
+  The direction of the crash effect depends on this choice (1 amplifies,
+  2 dampens), so it must be fixed before the experiment.
+
+### P.3 Circuit breaker (Gerald's specification)
+
+* **Reference price.** The previous trading day's close (last defined mid
+  of day `d - 1`); on day 0 the initial fundamental `f_0`.
+* **Levels.** Market-wide breaker modelled on the NYSE rule:
+  * Level 1: fall of 7% from the reference -> halt 4 ticks (about 15
+    minutes of a 100-tick day standing in for 390 minutes).
+  * Level 2: fall of 13% -> halt 4 ticks.
+  * Level 3: fall of 20% -> halt for the rest of the day.
+* **Triggers.** Each level fires at most once per day. Levels 1 and 2 do
+  not fire in the last 9 ticks of the day (the NYSE 3:25 pm cut-off,
+  35 / 390 of a day); Level 3 can fire at any time.
+* **During a halt.** The book is kept (resting orders stay, expiry clock
+  keeps running). *Open:* whether agents drawn during a halt do nothing,
+  or may cancel but not submit; whether resting orders past their expiry
+  are removed during the halt.
+* **Price check.** *Open:* whether the trigger is tested on the mid-price
+  after every tick (consistent with Phase 2 sampling) or on trade prices.
+* **Main specification.** Level 1/2 halt of 4 ticks.
+* **Robustness.** Level 1/2 halt length in {0, 4, 25, rest of day} (0 = no
+  halt at Levels 1 and 2, Level 3 unchanged); breaker threshold and
+  `lambda` sweeps as in the original brief.
+* **Basis.** NYSE Rule 7.12 market-wide circuit breakers (7% / 13% / 20%
+  of the prior close; 15-minute halts; no Level 1 or 2 halt after
+  3:25 pm).
+
+### P.4 Tests to write when built
+
+Value function shape and `lambda` asymmetry; reference point after partial
+sells and when flat; conversion of exactly `round(s * N_tc)` agents and
+reproducibility from the seed; each breaker level firing at its threshold
+and not below; one trigger per level per day; no Level 1/2 halt in the
+last 9 ticks; no submissions during a halt; book contents identical before
+and after a halt apart from expiries; Level 3 halting to the end of the day.
