@@ -16,7 +16,7 @@ and circuit breaker moved to Phase 5.
 | 1 | Order book, matching engine, cancellation, expiry, trade log, tests | **Done** (2026-11-05, 76 tests) |
 | 2 | Fundamental value, fundamentalist / trend-follower / noise agents, tick and day structure, simulation loop, sample price path | **Done** (2026-11-05, 120 tests pass in total) |
 | 3 | metrics.py, S&P 500 data, method-of-simulated-moments calibration, validation | **Done** (2026-11-05, 151 tests pass in total) |
-| 3b | Half-day noise-quote lifetime, Gate A, tolerant data loader, per-tick order flow | **Part 1 done** (2026-11-05). **Recalibration under the new lifetime not run** (see flags) |
+| 3b | Half-day noise-quote lifetime, Gate A, tolerant data loader, per-tick order flow; drift diagnostic | **Part 1 done** (2026-11-05). Part 2 step 1 (drift diagnostic, `diagnostics.py`) done 2026-11-06. **Recalibration not yet run** (waits on the run-length decision, see flags) |
 | 4 | experiments.py: trend-follower share sweep (main + robustness), count regressions, mechanism, stylised-fact flags, figures | **Done** (2026-11-06, 186 tests pass, 2 skip without the S&P 500 file) |
 | 5 | Loss-averse trend-followers (utility choice) and circuit breaker, each with tests | **Next.** Specification and all open items approved (DESIGN_LOG "Phase 5 specification", P.0) |
 | 6 | Headline experiment: loss-averse share 0-50% x breaker off/on, 100+ seeds, robustness on threshold, halt length, lambda | Not started |
@@ -140,16 +140,21 @@ moment; `ac_r_1` fails everywhere. Full write-up: DESIGN_LOG 4.10.
   out illiquid, the liquid-only fit (rate ratio 3.26, convex) is arguably
   the cleaner headline, with the all-levels fit (2.35, rises then falls)
   as the check. Both are saved. Your call; nothing in the config changed.
-* **Non-stationarity within runs.** At 50-60% the crashes bunch in the
-  first 500 analysed days (60%: 450 of 653), and at moderate shares they
-  increase through the run (main 30%: 9 in the first quarter, 47 in the
-  last). The fundamental path is common across levels, so the drift comes
-  from the agents' state; the likeliest cause is cash and share
-  inventories hitting the no-short, no-borrowing limits. A diagnostic
-  (wealth and inventory by type over time, a few seeds) would take about
-  half an hour and would tell you whether to lengthen the burn-in or the
-  runs, or to report crash counts per quarter. Recommended before Phase 6,
-  because the breaker and loss aversion would inherit the same drift.
+* **Non-stationarity within runs: diagnosed (2026-11-06, DESIGN_LOG
+  3b.4), fix awaiting your decision before the recalibration.** The budget
+  constraints explain the drift through two channels. (1) At 50-60% the
+  trend-followers lose their wealth to the fundamentalists (60%: wealth
+  share 0.30 at day 0, 0.07 by day 600; 50%: 0.25 to 0.07 by day 2,100,
+  still falling), and with no borrowing their orders shrink with it; the
+  crash rate tracks their wealth share. (2) At 30% the crashes come late
+  because the price level wanders: fixed cash and fixed shares mean buying
+  power `C / (S p)` falls as the price rises, and 23 of 37 crashes at 30%
+  start with the price above 1.5 times its start. Neither a longer burn-in
+  nor longer runs fixes this. Recommended: shorter runs with more seeds
+  (100 + 500 days, four times the seeds, same analysed days, about 15%
+  more compute; changes Phase 3 decision 1), and report the
+  trend-followers' wealth share alongside the headcount share. Fallback:
+  report as-is with block-by-block crash rates in an appendix.
 * No level matches the S&P 500 on every moment (4.10): few
   trend-followers give realistic volatility and return autocorrelation,
   many give realistic fat tails and clustering.
@@ -179,6 +184,11 @@ Phase 3: `real_moments.csv/.json`, `calibration_grid.csv`,
 `burn_in_check.csv`, `validation_abs_acf.csv/.png`,
 `five_seed_window_fix.csv`, `ac1_diagnostic.csv`; Phase 3b:
 `gate_a_noise_lifetime.csv`.
+
+Phase 3b part 2 (drift diagnostic): `diag_drift_by_block.csv`,
+`diag_state_at_crash_start.csv`, `diag_rate_by_price_level.csv`,
+`diag_rate_by_tf_wealth.csv`, `diag_onset_regression.json`, `diag_drift.png`
+(`python diagnostics.py --seeds 40 --workers 2`, about 8 minutes on two cores).
 
 Phase 4 (`{name}` is `main` or `robustness`):
 

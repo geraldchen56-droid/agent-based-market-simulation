@@ -911,6 +911,74 @@ undefined-mid penalty kept.
   the order submitted at that tick, so Phase 4 can measure net demand by
   agent type without re-running the book. Nothing in the dynamics changes.
 
+### 3b.4 Within-run drift diagnostic (2026-11-06; no model change)
+
+*Question.* Phase 4 (4.10, item 3) found crash counts drifting within runs:
+down through the run at 50-60% trend-followers, up at 30%. Do the
+no-short, no-borrowing budget constraints explain it?
+
+*Method* (`diagnostics.py`, unmodified `Market`). Main sweep, shares 0%,
+30%, 50%, 60%, seeds 0-39, 2,100-day runs. At every close, per type:
+total cash and shares, share of all shares, share of mark-to-market
+wealth, fraction of agents able to buy (cash at least one share at the
+reference price; also a full 10-share lot) and able to sell (at least one
+share; also a full lot). Crashes are dated by the Phase 4 detector. Outputs:
+`results/diag_drift_by_block.csv`, `diag_state_at_crash_start.csv`,
+`diag_rate_by_price_level.csv`, `diag_rate_by_tf_wealth.csv`,
+`diag_onset_regression.json` (logit of "a crash starts today" on 500-day
+block dummies, with and without the state), `diag_drift.png`. The 40-seed
+crash counts by block reproduce the Phase 4 pattern (60%: 9.1, 3.3, 0.6,
+0.2 per 1,000 days; 30%: 0.05, 0.15, 0.45, 1.2).
+
+*Finding: yes, through two different channels.*
+
+1. **High shares: trend-followers lose their wealth.** They buy after
+   rises and sell after falls, mostly against fundamentalists, so wealth
+   moves to the fundamentalists. Trend-followers' share of total wealth:
+   60% level 0.30 at day 0, 0.22 at the end of burn-in, 0.07 by day 600,
+   0.035 at day 2,100; 50% level 0.25, 0.23, 0.15, 0.07 (still falling when
+   the run ends). With no borrowing, an agent's orders are capped by what
+   it owns, so the group's market power falls with its wealth: the fraction
+   of 60%-level trend-followers able to sell a full lot falls from 0.72 in
+   the first block to 0.37 in the last. Within a level, the crash rate rises
+   steeply with the trend-followers' wealth share (60%, bottom to top
+   quartile: 0.3, 0.8, 2.8, 9.3 per 1,000 days; 50%: 2.0, 3.4, 5.9, 8.5).
+   Adding the wealth share to the logit cuts the block effects by roughly
+   half (50%, last block: -1.54 to -0.75; 60%, second block: -1.16 to
+   -0.36). The headcount share stays fixed but the share of wealth, which
+   is what trades, does not: the 50% "baseline" spends most of its run as a
+   market where trend-followers hold under 15% of wealth. This is the
+   market-selection argument (Friedman 1953; De Long, Shleifer, Summers
+   and Waldmann 1991 on whether such traders survive) operating inside the
+   model.
+2. **Moderate shares: cash runs short when the price level is high.**
+   Total cash and total shares never change, so the market's buying power
+   relative to the stock, `C / (S p)`, falls as the price rises. The
+   fundamental is a driftless log random walk (sd about 0.46 in logs after
+   2,100 days), so the fraction of seed-days with the price above 1.5 times
+   its start grows from 0.1-0.7% in the first block to 20-23% in the last, the
+   same at every level (common seeds). At 30%, 23 of 37 crashes start in
+   that state (3.5 crashes per 1,000 days there, at most 0.26 at any other
+   price band); at their start only 74% of fundamentalists can afford one
+   share (93% on an average day) and `C / (S p)` is 0.73 (1.07). Without
+   the high-price days the 30% rate is 0.05, 0.15, 0.11, 0.50 across
+   blocks. Low price levels do not cause crashes (shares, not cash, are
+   then scarce, which would show as spikes). The 0% level shows no drift.
+
+*What this means for the options in PROGRESS.*
+
+* A longer burn-in does not fix either channel: the trend-followers'
+  wealth share has not settled by day 2,100 at 50%, and every extra day
+  widens the spread of price levels.
+* Longer runs make channel 2 worse and average more of channel 1's
+  transient into each count.
+* Reporting as-is leaves the share axis confounded: part of the rise from
+  30% to 45% comes from late, high-price stretches, and the 50-60% counts
+  are dominated by the first few hundred days before the trend-followers
+  are wiped out.
+
+Recommendation and the decision taken: see PROGRESS, "Flags for Gerald".
+
 ---
 
 ## 2026-11-05 - Phase 4: trend-follower share experiment
