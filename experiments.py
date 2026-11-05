@@ -64,6 +64,7 @@ import argparse
 import copy
 import json
 import math
+import hashlib
 import time
 from multiprocessing import Pool
 from pathlib import Path
@@ -154,12 +155,19 @@ def crash_records(closes: np.ndarray, fundamentals: np.ndarray, net: pd.DataFram
     indexed like ``closes`` (analysed days)."""
     p = pd.Series(np.asarray(closes, dtype=float)).ffill().to_numpy()
     f = np.asarray(fundamentals, dtype=float)
+    # The detector drops leading days with no defined close (nothing to
+    # forward fill from), so its day indices start at the first defined
+    # close; shift them back onto this series' indexing.
+    defined = np.flatnonzero(~np.isnan(p))
+    if len(defined) == 0:
+        return []
+    offset = int(defined[0])
     out = []
     for ep in metrics.detect_crashes(p, threshold, window):
-        b = ep.trough
+        peak, b = ep.peak + offset, ep.trough + offset
         # The detector dates the peak at the first day of a plateau; the fall
         # starts on the last day at the peak price, so use that day.
-        a = ep.peak + int(np.flatnonzero(p[ep.peak:b + 1] == p[ep.peak])[-1])
+        a = peak + int(np.flatnonzero(p[peak:b + 1] == p[peak])[-1])
         span = max(1, b - a)
         win = net.iloc[a:b + 1]
         lead = net.iloc[a:min(b, a + lead_days) + 1]
@@ -204,11 +212,27 @@ def run_one(args: Tuple[Dict[str, Any], int, int, int, Dict[str, Any], bool]) ->
 # -- sweeps ---------------------------------------------------------------------
 
 
+def level_cache_key(c: Mapping[str, Any], seeds: Sequence[int], n_days: int, burn_in: int,
+                    crash: Mapping[str, Any], path_seed: Optional[int]) -> str:
+    """Hash of everything that determines one share level's runs, so a cached
+    level is reused only when the configuration, seeds and run length are
+    identical."""
+    blob = json.dumps({"cfg": c, "seeds": [int(s) for s in seeds], "n_days": n_days, "burn_in": burn_in,
+                       "crash": crash, "path_seed": path_seed}, sort_keys=True, default=str)
+    return hashlib.sha256(blob.encode()).hexdigest()[:16]
+
+
 def run_sweep(cfg: Mapping[str, Any], shares: Sequence[float], replace: str, seeds: Sequence[int],
               pool: Optional[Pool] = None, path_seed: Optional[int] = None,
-              verbose: bool = True) -> Tuple[pd.DataFrame, pd.DataFrame, Dict[float, Dict[str, list]]]:
+              verbose: bool = True, cache_dir: Optional[Path] = None,
+              ) -> Tuple[pd.DataFrame, pd.DataFrame, Dict[float, Dict[str, list]]]:
     """Run every (share, seed) pair. Returns the per-run outcome table, the
-    pooled crash records (with share and seed) and the example paths."""
+    pooled crash records (with share and seed) and the example paths.
+
+    With ``cache_dir``, each finished share level is saved there and reused
+    on a later call with the same inputs, so an interrupted sweep resumes at
+    the first unfinished level. Caching changes nothing in the results:
+    every run is seeded, so a cached level equals a rerun level."""
     an = cfg["analysis"]
     crash = dict(an["crash"], hill_tail_fraction=an["hill_tail_fraction"])
     n_days, burn_in = int(an["n_days"]), int(an["burn_in_days"])
@@ -217,8 +241,20 @@ def run_sweep(cfg: Mapping[str, Any], shares: Sequence[float], replace: str, see
         c = population_for_share(cfg, share, replace)
         counts = {t: c["agents"][t]["count"] for t in AGENT_TYPES}
         t0 = time.time()
-        jobs = [(c, int(s), n_days, burn_in, crash, s == path_seed) for s in seeds]
-        outs = pool.map(run_one, jobs) if pool is not None else [run_one(j) for j in jobs]
+        cache_file = None
+        if cache_dir is not None:
+            key = level_cache_key(c, seeds, n_days, burn_in, crash, path_seed)
+            cache_file = Path(cache_dir) / f"{replace}_{float(share):.4f}_{key}.json"
+        if cache_file is not None and cache_file.exists():
+            outs = json.loads(cache_file.read_text())
+        else:
+            jobs = [(c, int(s), n_days, burn_in, crash, s == path_seed) for s in seeds]
+            outs = pool.map(run_one, jobs) if pool is not None else [run_one(j) for j in jobs]
+            if cache_file is not None:
+                cache_file.parent.mkdir(parents=True, exist_ok=True)
+                tmp = cache_file.with_suffix(".tmp")
+                tmp.write_text(json.dumps(outs))
+                tmp.replace(cache_file)  # atomic: a level is either fully cached or not at all
         for s, o in zip(seeds, outs):
             row = {"share": float(share), "replace": replace, "seed": int(s), **counts, **o["moments"]}
             rows.append(row)
@@ -606,62 +642,110 @@ def plot_example_paths(paths: Mapping[float, Mapping[str, list]], shares: Sequen
 # -- driver -------------------------------------------------------------------------
 
 
-def run_phase4(cfg: Mapping[str, Any], out: Path, workers: int = 4, n_seeds: Optional[int] = None,
-               verbose: bool = True) -> Dict[str, Any]:
-    """Run both sweeps and every analysis; write ``phase4_*`` files to ``out``."""
+def liquidity_flags(summary: pd.DataFrame, limit: float) -> pd.DataFrame:
+    """Add ``liquid``: True when the mean undefined-mid fraction at a level is
+    at most ``limit`` (the Phase 1 liquidity condition, 2% by default).
+    Illiquid levels measure an empty order book rather than the agents'
+    behaviour, so they are flagged in every table (DESIGN_LOG 4.7)."""
+    out = summary.copy()
+    out["liquid"] = out["undefined_mid_fraction_mean"] <= limit
+    return out
+
+
+def run_one_sweep(cfg: Mapping[str, Any], name: str, out: Path, pool: Optional[Any] = None,
+                  n_seeds: Optional[int] = None, verbose: bool = True) -> Dict[str, Any]:
+    """Run one sweep (``main`` or ``robustness``) and write its ``phase4_*``
+    files. Each sweep is self-contained so the two can be run as separate
+    jobs; ``finalise_phase4`` then draws the figures from the saved CSVs."""
     ex = cfg["experiments"]["trend_follower_share"]
+    spec = ex[name]
     n_seeds = int(ex["n_seeds"] if n_seeds is None else n_seeds)
     seeds = list(range(n_seeds))
     boot = ex["bootstrap"]
+    limit = float(cfg["calibration"]["max_undefined_mid"])
     out.mkdir(parents=True, exist_ok=True)
     targets_path = out / "real_moments.json"
     targets = json.loads(targets_path.read_text()) if targets_path.exists() else None
-    real_rate = float(targets["drawdowns"]["crashes_per_1000_days"]) if targets else float("nan")
 
+    by_seed, crashes, paths = run_sweep(cfg, spec["shares"], spec["replace"], seeds, pool,
+                                        path_seed=int(ex["example_seed"]), verbose=verbose,
+                                        cache_dir=out / "cache_phase4")
+    by_seed.to_csv(out / f"phase4_by_seed_{name}.csv", index=False)
+    crashes.to_csv(out / f"phase4_crashes_{name}.csv", index=False)
+    summary = liquidity_flags(summarise(by_seed, n_boot=int(boot["n_boot"]), seed=int(boot["seed"])), limit)
+    summary.to_csv(out / f"phase4_{name}.csv", index=False)
+    mech = mechanism_table(crashes, by_seed, n_boot=int(boot["n_boot"]), seed=int(boot["seed"]))
+    mech.to_csv(out / f"phase4_mechanism_{name}.csv", index=False)
+
+    # Regression: optionally restricted to liquid levels (config
+    # ``exclude_illiquid``); the excluded levels are recorded in the output.
+    excluded: List[float] = []
+    reg_data = by_seed
+    if bool(spec.get("exclude_illiquid", False)):
+        excluded = [float(x) for x in summary.loc[~summary["liquid"], "share"]]
+        reg_data = by_seed[~by_seed["share"].isin(excluded)]
+    if reg_data["share"].nunique() >= 2:
+        reg = regression_analysis(reg_data, float(ex["overdispersion_limit"]),
+                                  n_boot=int(ex["knot_bootstrap"]), seed=int(boot["seed"]))
+    else:
+        # A slope needs at least two share levels; record why there is none.
+        reg = {"skipped": "fewer than two liquid share levels remain after exclusion"}
+    reg["excluded_illiquid_shares"] = excluded
+    reg["liquidity_limit"] = limit
+    (out / f"phase4_regression_{name}.json").write_text(json.dumps(reg, indent=2))
+
+    flags = None
+    if targets is not None:
+        flags = stylised_fact_flags(summary, targets, float(ex["stylised_fact_tolerance_se"]), limit)
+        flags.to_csv(out / f"phase4_stylised_facts_{name}.csv", index=False)
+    if name == "main":
+        # Example paths as a long CSV so the figure can be rebuilt without rerunning.
+        long = [{"share": s, "day": d, "close": c, "fundamental": f}
+                for s, p_ in paths.items()
+                for d, (c, f) in enumerate(zip(p_["close"], p_["fundamental"]))]
+        pd.DataFrame(long).to_csv(out / "phase4_paths_main.csv", index=False)
+    return dict(by_seed=by_seed, crashes=crashes, summary=summary, mechanism=mech,
+                regression=reg, flags=flags, paths=paths)
+
+
+def finalise_phase4(cfg: Mapping[str, Any], out: Path) -> bool:
+    """Draw the Phase 4 figures from the saved CSVs. Returns False (and does
+    nothing) until both sweeps' summaries exist."""
+    ex = cfg["experiments"]["trend_follower_share"]
+    files = {n: out / f"phase4_{n}.csv" for n in ("main", "robustness")}
+    if not all(f.exists() for f in files.values()):
+        return False
+    main_s, rob_s = (pd.read_csv(files[n]) for n in ("main", "robustness"))
+    targets_path = out / "real_moments.json"
+    targets = json.loads(targets_path.read_text()) if targets_path.exists() else None
+    plot_rate_vs_share(main_s, rob_s,
+                       float(targets["drawdowns"]["crashes_per_1000_days"]) if targets else float("nan"),
+                       out / "phase4_crash_rate_vs_share.png")
+    plot_rate_vs_share(main_s, rob_s,
+                       float(targets["drawdowns"]["max_drawdown"]) if targets else float("nan"),
+                       out / "phase4_max_drawdown_vs_share.png", key="max_drawdown",
+                       ylabel="Maximum drawdown over 2,000 days")
+    paths_df = pd.read_csv(out / "phase4_paths_main.csv")
+    paths = {float(s): {"close": g["close"].tolist(), "fundamental": g["fundamental"].tolist()}
+             for s, g in paths_df.groupby("share")}
+    plot_example_paths(paths, [float(s) for s in ex["example_shares"]], out / "phase4_example_paths.png",
+                       int(ex["example_seed"]))
+    return True
+
+
+def run_phase4(cfg: Mapping[str, Any], out: Path, workers: int = 4, n_seeds: Optional[int] = None,
+               verbose: bool = True, sweeps: Sequence[str] = ("main", "robustness")) -> Dict[str, Any]:
+    """Run the requested sweeps, then draw the figures once both sweeps'
+    results are on disk."""
     pool = Pool(workers) if workers > 1 else None
     try:
-        sweeps = {}
-        for name in ("main", "robustness"):
-            spec = ex[name]
-            by_seed, crashes, paths = run_sweep(cfg, spec["shares"], spec["replace"], seeds, pool,
-                                                path_seed=int(ex["example_seed"]), verbose=verbose)
-            by_seed.to_csv(out / f"phase4_by_seed_{name}.csv", index=False)
-            crashes.to_csv(out / f"phase4_crashes_{name}.csv", index=False)
-            summary = summarise(by_seed, n_boot=int(boot["n_boot"]), seed=int(boot["seed"]))
-            summary.to_csv(out / f"phase4_{name}.csv", index=False)
-            mech = mechanism_table(crashes, by_seed, n_boot=int(boot["n_boot"]), seed=int(boot["seed"]))
-            mech.to_csv(out / f"phase4_mechanism_{name}.csv", index=False)
-            reg = regression_analysis(by_seed, float(ex["overdispersion_limit"]),
-                                      n_boot=int(ex["knot_bootstrap"]), seed=int(boot["seed"]))
-            (out / f"phase4_regression_{name}.json").write_text(json.dumps(reg, indent=2))
-            flags = None
-            if targets is not None:
-                flags = stylised_fact_flags(summary, targets, float(ex["stylised_fact_tolerance_se"]),
-                                            float(cfg["calibration"]["max_undefined_mid"]))
-                flags.to_csv(out / f"phase4_stylised_facts_{name}.csv", index=False)
-            sweeps[name] = dict(by_seed=by_seed, crashes=crashes, summary=summary, mechanism=mech,
-                                regression=reg, flags=flags, paths=paths)
+        results = {name: run_one_sweep(cfg, name, out, pool, n_seeds, verbose) for name in sweeps}
     finally:
         if pool is not None:
             pool.close()
             pool.join()
-
-    # Paths (main sweep, example seed) as a long CSV so figures can be rebuilt without rerunning.
-    long = []
-    for s, p in sweeps["main"]["paths"].items():
-        for d, (c, f) in enumerate(zip(p["close"], p["fundamental"])):
-            long.append({"share": s, "day": d, "close": c, "fundamental": f})
-    pd.DataFrame(long).to_csv(out / "phase4_paths_main.csv", index=False)
-
-    plot_rate_vs_share(sweeps["main"]["summary"], sweeps["robustness"]["summary"], real_rate,
-                       out / "phase4_crash_rate_vs_share.png")
-    plot_rate_vs_share(sweeps["main"]["summary"], sweeps["robustness"]["summary"],
-                       float(targets["drawdowns"]["max_drawdown"]) if targets else float("nan"),
-                       out / "phase4_max_drawdown_vs_share.png", key="max_drawdown",
-                       ylabel="Maximum drawdown over 2,000 days")
-    plot_example_paths(sweeps["main"]["paths"], ex["example_shares"], out / "phase4_example_paths.png",
-                       int(ex["example_seed"]))
-    return sweeps
+    finalise_phase4(cfg, out)
+    return results
 
 
 def main(argv: Optional[Sequence[str]] = None) -> None:
@@ -670,23 +754,31 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     parser.add_argument("--results", default=str(RESULTS_DIR))
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--seeds", type=int, default=None, help="override experiments.trend_follower_share.n_seeds")
+    parser.add_argument("--sweep", choices=["main", "robustness", "all"], default="all",
+                        help="run one sweep only (each writes its own files; figures are drawn once both exist)")
     args = parser.parse_args(argv)
     cfg = load_config(args.config)
     t0 = time.time()
-    sweeps = run_phase4(cfg, Path(args.results), args.workers, args.seeds)
+    names = ("main", "robustness") if args.sweep == "all" else (args.sweep,)
+    sweeps = run_phase4(cfg, Path(args.results), args.workers, args.seeds, sweeps=names)
     cols = ["share", "fundamentalist", "trend_follower", "noise_trader", "crashes_per_1000_days_mean",
             "crashes_per_1000_days_lo", "crashes_per_1000_days_hi", "max_drawdown_mean", "ac_r_1_mean",
-            "undefined_mid_fraction_mean"]
+            "undefined_mid_fraction_mean", "liquid"]
     with pd.option_context("display.width", 250):
-        for name in ("main", "robustness"):
+        for name in sweeps:
             print(f"\n{name} sweep")
             print(sweeps[name]["summary"][cols].round(4).to_string(index=False))
             reg = sweeps[name]["regression"]
+            if "skipped" in reg:
+                print("regression skipped:", reg["skipped"])
+                continue
             fam = reg["family_used"]
             lin = reg[f"{fam}_linear"]
             print(f"{fam}: rate ratio per 10pp = {lin['rate_ratio_per_10pp']:.3f} "
                   f"CI {lin['rate_ratio_per_10pp_ci']}, dispersion {reg['poisson_linear']['dispersion']:.2f}")
             print("acceleration:", reg["acceleration"])
+            if reg["excluded_illiquid_shares"]:
+                print("excluded from regression (illiquid):", reg["excluded_illiquid_shares"])
     print(f"done in {time.time() - t0:.0f}s")
 
 

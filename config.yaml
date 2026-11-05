@@ -152,6 +152,11 @@ experiments:
       # The same numbers of trend-followers replace noise traders instead.
       replace: noise_trader
       shares: [0.0, 0.10, 0.20, 0.30, 0.40, 0.50, 0.60]
+      # Levels whose mean undefined-mid fraction exceeds
+      # calibration.max_undefined_mid are flagged (column ``liquid``) in
+      # both sweeps; here they are also left out of the regression, because
+      # removing noise traders empties the book (DESIGN_LOG 4.7).
+      exclude_illiquid: true
     bootstrap:
       n_boot: 2000
       seed: 0

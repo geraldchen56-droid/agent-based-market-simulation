@@ -1027,15 +1027,86 @@ population mix changes.
   which share. Three standard errors is the tolerance used for Gate B in
   the brief.
 
+### 4.7 Illiquid share levels are flagged, and left out of the robustness regression
+
+* **Observation (2-seed smoke run).** When trend-followers replace noise
+  traders, the mid-price is undefined on about 31% of ticks at a 50%
+  share and 47% at 60%, against the 2% limit (`calibration.max_undefined_mid`).
+  Noise traders are the model's liquidity supply (DESIGN_LOG 2.x), so
+  removing them empties the book; outcomes at those levels describe an
+  empty order book, not trend-following.
+* **Decision (Gerald, 2026-11-05).** Run every level but flag it: each
+  summary table carries a `liquid` column (mean undefined-mid fraction at
+  most the limit). In the robustness sweep the illiquid levels are left
+  out of the crash-count regression (`exclude_illiquid: true` in
+  `config.yaml`) and the excluded shares are recorded in
+  `phase4_regression_robustness.json`. The main sweep is flagged but never
+  excluded, so the calibrated 50% baseline is always in its regression.
+* **Alternatives.** Keep every level in the regression (the slope would
+  then mix the trend-following effect with the liquidity collapse); drop
+  the 50% and 60% robustness levels before running (loses the evidence
+  that liquidity collapses, which is itself worth one sentence).
+* **Paper wording.** "Replacing noise traders beyond 40% of the non-noise
+  pool empties the order book (the mid-price is undefined on more than 2%
+  of ticks); those levels are reported but excluded from the regression."
+
+### 4.8 Bug fix: crash dating when the first analysed days have no close
+
+* The crash detector (`metrics.detect_crashes`) drops leading days with
+  no defined close (nothing to forward fill from), so its day indices
+  start at the first defined close. `crash_records` indexed the
+  forward-filled but untrimmed series with those indices, so the dates
+  were shifted and, in one smoke-run seed, the peak lookup failed. The
+  indices are now shifted back by the number of leading undefined days.
+  Crash *counts* and drawdowns were never affected (they come from the
+  detector alone); only the mechanism table's dating was. Regression test:
+  `test_crash_records_align_when_the_first_closes_are_undefined`.
+
+### 4.9 Running the sweeps (software, not modelling)
+
+* `experiments.py --sweep main|robustness|all`: each sweep writes its own
+  files; the figures are drawn from the saved CSVs once both summaries
+  exist (`finalise_phase4`).
+* Each finished share level is cached in `results/cache_phase4/` (not
+  committed) under a hash of the level's configuration, seeds and run
+  length, so a run cut off by a time limit resumes at the first
+  unfinished level. Every run is seeded, so a cached level is identical
+  to a rerun one (tested).
+
 ---
 
-## Proposed later phase (NOT built, NOT approved for build): loss-averse trend-followers and circuit breaker
+## Phase 5 specification (approved 2026-11-05, NOT yet built): loss-averse trend-followers and circuit breaker
 
 Recorded 2026-11-05 from Gerald's answers. Phase 4 (above) is the
 trend-follower share experiment; this section specifies the phase after
 it. Nothing here is implemented; items marked *open* still need Gerald's
 answer before code is written. Parameter values assume the Phase 3b
 calibration once it is final.
+
+### P.0 Gerald's answers to the open items (2026-11-05)
+
+1. **How loss aversion enters the decision: utility choice (P.2 option 3).**
+   The loss-averse trend-follower chooses buy, hold or sell by comparing
+   the prospect-theory value `v` of the outcome each action leads to,
+   using its trend signal as the expected next-day return. Chosen because
+   the direction of the crash effect is not assumed: a loss-scaled signal
+   (option 1) would build "loss aversion amplifies falls" into the rule,
+   and a disposition rule (option 2) would build in the opposite. The
+   exact form (what `x` is under each action, how the order price and
+   quantity follow) is to be written up at the start of the Phase 5 build
+   and shown to Gerald before code.
+2. **During a halt: agents may cancel but not submit; expiry keeps
+   running.** An agent drawn during a halt cancels its resting order if
+   it would otherwise replace it, and submits nothing; resting orders past
+   their lifetime are removed as on any other tick. This follows real
+   halts (cancellations accepted, no executions) and keeps the book's
+   clock unchanged, as P.3 already specified.
+3. **Trigger price: the mid-price, checked after every tick.** The same
+   series as the daily close (Phase 2 decision 6), defined on almost every
+   tick; trade prices are sparse, so triggers would lag. When the mid is
+   undefined the breaker does not test that tick.
+4. **Phase 4 sweep run before Phase 5.** The 100-seed trend-follower
+   share sweep (section 4) is run and recorded first.
 
 ### P.1 Treatment: share of loss-averse trend-followers
 
@@ -1059,8 +1130,8 @@ calibration once it is final.
   holding against its reference point.
 * **Reference point.** Volume-weighted average cost of the current holding
   (Phase 2, DESIGN_LOG 2.10), endowed shares at `f_0` (Phase 3 decision 5).
-* **How it enters the decision.** *Open.* The candidates, to put to Gerald
-  with trade-offs:
+* **How it enters the decision.** Decided: option 3 (P.0 item 1). The
+  candidates considered were:
   1. Loss-scaled signal: the trend signal is multiplied by
      `1 + (lambda - 1) * 1[x < 0]` when it points in the direction that
      reduces the losing position, so selling into a falling market is
@@ -1086,11 +1157,11 @@ calibration once it is final.
   not fire in the last 9 ticks of the day (the NYSE 3:25 pm cut-off,
   35 / 390 of a day); Level 3 can fire at any time.
 * **During a halt.** The book is kept (resting orders stay, expiry clock
-  keeps running). *Open:* whether agents drawn during a halt do nothing,
-  or may cancel but not submit; whether resting orders past their expiry
-  are removed during the halt.
-* **Price check.** *Open:* whether the trigger is tested on the mid-price
-  after every tick (consistent with Phase 2 sampling) or on trade prices.
+  keeps running). Decided (P.0 item 2): agents drawn during a halt may
+  cancel but not submit; resting orders past their lifetime are removed
+  as usual.
+* **Price check.** Decided (P.0 item 3): the mid-price after every tick;
+  no test on ticks with an undefined mid.
 * **Main specification.** Level 1/2 halt of 4 ticks.
 * **Robustness.** Level 1/2 halt length in {0, 4, 25, rest of day} (0 = no
   halt at Levels 1 and 2, Level 3 unchanged); breaker threshold and

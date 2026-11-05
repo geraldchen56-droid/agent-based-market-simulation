@@ -154,6 +154,8 @@ def validate_config(cfg: Mapping[str, Any]) -> None:
             for v in shares:
                 if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= 1:
                     raise ValueError(f"config: {where}.{name}.shares must lie in [0, 1]")
+            if "exclude_illiquid" in sweep and not isinstance(sweep["exclude_illiquid"], bool):
+                raise ValueError(f"config: {where}.{name}.exclude_illiquid must be true or false")
         bs = _require(ex, "bootstrap", where)
         _number(bs, "n_boot", f"{where}.bootstrap", minimum=1, integer=True)
         _number(bs, "seed", f"{where}.bootstrap", minimum=0, integer=True)

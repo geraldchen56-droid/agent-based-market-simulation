@@ -4,3 +4,4 @@ __pycache__/
 outputs/
 data/*.csv
 explorer/sweep.json
+results/cache_phase4/

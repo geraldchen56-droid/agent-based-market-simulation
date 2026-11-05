@@ -102,6 +102,22 @@ def test_crash_records_find_peak_trough_and_demand():
     assert ex.crash_records(np.full(60, 100.0), f, net, 0.15, 20) == []
 
 
+def test_crash_records_align_when_the_first_closes_are_undefined():
+    """Leading days with no defined close are dropped by the detector; the
+    records must still be dated on the caller's day index."""
+    p = np.full(60, 100.0)
+    p[:3] = np.nan
+    p[20:26] = [95, 90, 85, 80, 78, 82]
+    p[26:] = 85.0
+    f = np.full(60, 100.0)
+    net = pd.DataFrame({t: np.zeros(60) for t in ex.AGENT_TYPES})
+    recs = ex.crash_records(p, f, net, threshold=0.15, window=20)
+    assert len(recs) == 1
+    assert recs[0]["peak_day"] == 19 and recs[0]["trough_day"] == 24
+    assert recs[0]["dlog_price"] == pytest.approx(math.log(0.78))
+    assert ex.crash_records(np.full(60, np.nan), f, net, 0.15, 20) == []
+
+
 # -- summaries and CIs ------------------------------------------------------------
 
 
@@ -258,7 +274,9 @@ def test_experiment_config_validation(cfg, path, bad):
         validate_config(c)
 
 
-def test_phase4_smoke_run_writes_all_outputs(cfg, tmp_path):
+def _tiny_cfg(cfg, tmp_path=None):
+    """A small, fast configuration for end-to-end runs; writes stand-in real
+    moments to ``tmp_path`` when given."""
     c = copy.deepcopy(cfg)
     c["time"]["ticks_per_day"] = 20
     c["agents"]["noise_trader"]["order_lifetime_ticks"] = 10
@@ -273,10 +291,17 @@ def test_phase4_smoke_run_writes_all_outputs(cfg, tmp_path):
     e["bootstrap"]["n_boot"] = 50
     e["knot_bootstrap"] = 5
     e["example_shares"] = [0.0, 1.0]
-    (tmp_path / "real_moments.json").write_text(json.dumps({
-        "moments": {k: 0.0 for k in ex.metrics.CALIBRATION_MOMENTS},
-        "se": {k: 1.0 for k in ex.metrics.CALIBRATION_MOMENTS},
-        "drawdowns": {"crashes_per_1000_days": 0.77, "max_drawdown": 0.57}}))
+    if tmp_path is not None:
+        (tmp_path / "real_moments.json").write_text(json.dumps({
+            "moments": {k: 0.0 for k in ex.metrics.CALIBRATION_MOMENTS},
+            "se": {k: 1.0 for k in ex.metrics.CALIBRATION_MOMENTS},
+            "drawdowns": {"crashes_per_1000_days": 0.77, "max_drawdown": 0.57}}))
+    return c
+
+
+def test_phase4_smoke_run_writes_all_outputs(cfg, tmp_path):
+    c = _tiny_cfg(cfg, tmp_path)
+    e = c["experiments"]["trend_follower_share"]
     sweeps = ex.run_phase4(c, tmp_path, workers=1, n_seeds=3, verbose=False)
     for name in ("main", "robustness"):
         for f in ("by_seed", "crashes", "mechanism", "stylised_facts"):
@@ -294,3 +319,63 @@ def test_phase4_smoke_run_writes_all_outputs(cfg, tmp_path):
         assert (tmp_path / f).exists()
     paths = pd.read_csv(tmp_path / "phase4_paths_main.csv")
     assert set(paths["share"]) == {0.0, 0.5, 1.0} and (paths.groupby("share").size() == 70).all()
+
+
+# -- liquidity flags and split sweeps -------------------------------------------------
+
+
+def test_liquidity_flags_mark_levels_above_the_limit():
+    summary = pd.DataFrame({"share": [0.0, 0.5, 0.6], "undefined_mid_fraction_mean": [0.01, 0.02, 0.31]})
+    out = ex.liquidity_flags(summary, 0.02)
+    assert list(out["liquid"]) == [True, True, False]  # the limit itself counts as liquid
+    assert "liquid" not in summary.columns              # input left unchanged
+
+
+def test_exclude_illiquid_must_be_boolean(cfg):
+    c = copy.deepcopy(cfg)
+    c["experiments"]["trend_follower_share"]["robustness"]["exclude_illiquid"] = "yes"
+    with pytest.raises(ValueError, match="exclude_illiquid"):
+        validate_config(c)
+
+
+def test_sweeps_can_run_separately_and_figures_wait_for_both(cfg, tmp_path):
+    c = _tiny_cfg(cfg, tmp_path)
+    c["calibration"]["max_undefined_mid"] = -1.0  # every level illiquid: exercises the exclusion path
+    c["experiments"]["trend_follower_share"]["robustness"]["exclude_illiquid"] = True
+    ex.run_phase4(c, tmp_path, workers=1, n_seeds=3, verbose=False, sweeps=("main",))
+    assert (tmp_path / "phase4_main.csv").exists() and (tmp_path / "phase4_paths_main.csv").exists()
+    assert not (tmp_path / "phase4_crash_rate_vs_share.png").exists()
+    assert not pd.read_csv(tmp_path / "phase4_main.csv")["liquid"].any()
+    reg = json.loads((tmp_path / "phase4_regression_main.json").read_text())
+    assert reg["excluded_illiquid_shares"] == []  # main sweep never excludes
+    ex.run_phase4(c, tmp_path, workers=1, n_seeds=3, verbose=False, sweeps=("robustness",))
+    rob = json.loads((tmp_path / "phase4_regression_robustness.json").read_text())
+    assert rob["excluded_illiquid_shares"] == [0.0, 0.5] and "skipped" in rob  # nothing left to regress
+    for f in ("phase4_crash_rate_vs_share.png", "phase4_max_drawdown_vs_share.png", "phase4_example_paths.png"):
+        assert (tmp_path / f).exists()
+
+
+def test_cached_levels_are_reused_and_identical(cfg, tmp_path):
+    c = _tiny_cfg(cfg)
+    cache = tmp_path / "cache"
+    first = ex.run_sweep(c, [0.0, 0.5], "fundamentalist", [0, 1], verbose=False, cache_dir=cache)
+    files = sorted(cache.glob("*.json"))
+    assert len(files) == 2
+    stamps = [f.stat().st_mtime_ns for f in files]
+    second = ex.run_sweep(c, [0.0, 0.5], "fundamentalist", [0, 1], verbose=False, cache_dir=cache)
+    assert [f.stat().st_mtime_ns for f in files] == stamps          # read, not rewritten
+    pd.testing.assert_frame_equal(first[0], second[0])
+    fresh = ex.run_sweep(c, [0.0, 0.5], "fundamentalist", [0, 1], verbose=False)  # no cache
+    pd.testing.assert_frame_equal(first[0], fresh[0])
+
+
+def test_cache_key_changes_with_inputs(cfg):
+    c = _tiny_cfg(cfg)
+    crash = {"threshold": 0.15}
+    k = ex.level_cache_key(c, [0, 1], 80, 10, crash, 0)
+    assert k == ex.level_cache_key(copy.deepcopy(c), [0, 1], 80, 10, crash, 0)
+    assert k != ex.level_cache_key(c, [0, 1, 2], 80, 10, crash, 0)
+    assert k != ex.level_cache_key(c, [0, 1], 81, 10, crash, 0)
+    c2 = copy.deepcopy(c)
+    c2["agents"]["noise_trader"]["count"] += 1
+    assert k != ex.level_cache_key(c2, [0, 1], 80, 10, crash, 0)
