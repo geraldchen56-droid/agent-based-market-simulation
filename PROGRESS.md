@@ -18,8 +18,8 @@ and circuit breaker moved to Phase 5.
 | 3 | metrics.py, S&P 500 data, method-of-simulated-moments calibration, validation | **Done** (2026-11-05, 151 tests pass in total) |
 | 3b | Half-day noise-quote lifetime, Gate A, tolerant data loader, per-tick order flow; drift diagnostic | **Done** (2026-11-06): part 1 2026-11-05; drift diagnostic (`diagnostics.py`, 3b.4); 600-day runs; recalibration (3b.5). **Phase 4 rerun on the new calibration in progress** |
 | 4 | experiments.py: trend-follower share sweep (main + robustness), count regressions, mechanism, stylised-fact flags, figures | **Done** (2026-11-06, 186 tests pass, 2 skip without the S&P 500 file) |
-| 5 | Loss-averse trend-followers (utility choice) and circuit breaker, each with tests | **Next.** Specification and all open items approved (DESIGN_LOG "Phase 5 specification", P.0) |
-| 6 | Headline experiment: loss-averse share 0-50% x breaker off/on, 100+ seeds, robustness on threshold, halt length, lambda | Not started |
+| 5 | Loss-averse trend-followers (utility choice) and circuit breaker, each with tests | **Done** (2026-11-06, 246 tests pass, 2 skip without the S&P 500 file; DESIGN_LOG "Phase 5 build" 5.1 to 5.9) |
+| 6 | Headline experiment: loss-averse share 0-50% x breaker off/on, 400 seeds, robustness on threshold, halt length, lambda | **Next.** Needs Gerald's answers to the Phase 5 flags below first |
 | 7 | plots.py, full README, final documentation | Not started |
 
 ## Decisions already made (do not re-open without Gerald)
@@ -106,6 +106,25 @@ Phase 5 (approved 2026-11-05, DESIGN_LOG P.0 to P.4):
 4. During a halt agents may cancel but not submit; expiry keeps running.
 5. Trigger: the mid-price after every tick; no test when it is undefined.
 
+Phase 5 build (2026-11-06, DESIGN_LOG 5.1 to 5.9; rule approved by Gerald
+before coding):
+
+6. One integrated account per agent; each action's outcome valued against
+   the average cost: hold `q(p' - c)`, sell `n(p - c) + (q - n)(p' - c)`,
+   buy `q(p' - c) + n(p' - p)`, with `p' = p exp(r_hat - sigma^2/2 +
+   sigma z)`; expectation by 41-node Gauss-Hermite quadrature; highest
+   `E[v]` wins, ties hold. Flat agents compare hold and buy only (`c = 0`).
+7. Belief `sigma = 0.0114` (S&P 500 daily volatility), a config key
+   (`agents.loss_averse.volatility_belief`), not calibrated.
+8. Order price: anchored at `p exp(r_hat)` when the side agrees with the
+   signal, at `p` otherwise, then shaded as in eq. 4.
+9. Conversion drawn from a second generator seeded `(seed, 1)`, so a share
+   of 0 reproduces the baseline run exactly and shares are paired by seed.
+10. `lambda = 1` (no loss aversion, same curvature) is the Phase 6 control.
+11. Breaker: all levels crossed in one tick fire together; mid tested on
+    halted ticks too; halts stop at the close; a halted agent cancels and
+    does nothing else.
+
 ## Phase 4 results in one paragraph (5 November run, Phase 3 parameters; superseded when the rerun lands)
 
 Crash frequency rises with the trend-follower share in both sweeps: rate
@@ -126,6 +145,19 @@ moment; `ac_r_1` fails everywhere. Full write-up: DESIGN_LOG 4.10.
 
 ## Flags for Gerald
 
+* **Phase 5: loss-averse agents mostly sell out and stay flat on the
+  Phase 3b parameters (DESIGN_LOG 5.9).** With `g_c = 0.205` and a one-day
+  window, `|r_hat|` is about 0.06 `sigma` at the median, so the agents act
+  on their reference point: they sell near or above cost and, once flat,
+  almost never re-enter (`r_hat > 0.34 sigma` on 1.5% of decisions). By day
+  599, 64-100% of them hold no shares (3 seeds, 50% share). Options: (a)
+  keep and report their share of shares and activity next to the headcount
+  share; (b) scale the belief `sigma` to the agents' own signal; (c) settle
+  `L_max` first. Needed before Phase 6.
+* **Phase 6 grids to confirm.** `config.yaml` has `lambda` in {1, 1.5,
+  2.25, 3} (1 = control) and Level 1-2 halt lengths {0, 4, 25, rest of
+  day}; breaker-threshold robustness values and seeds per robustness cell
+  are not set yet.
 * **Recalibration done; trend horizon at its lower bound (DESIGN_LOG
   3b.5).** New values: `g_f = 1.031`, `g_c = 0.205`, `sigma_n = 0.0125`,
   `L_max = 1`; J = 202 (Phase 3: 287). Return autocorrelation now fits

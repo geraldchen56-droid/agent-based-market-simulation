@@ -44,8 +44,9 @@ Positions: ``cash``, ``shares`` and ``avg_cost`` (volume-weighted average
 purchase price of the shares currently held, reset when the position is
 closed). The endowed shares are given a cost basis equal to the initial
 fundamental value ``f_0`` (``cost_basis`` argument), so that from day one a
-holder has a well-defined reference point. Phase 4's loss-averse agents use
-``avg_cost`` as their reference point.
+holder has a well-defined reference point. The Phase 5 loss-averse
+trend-followers (:class:`LossAverseTrendFollower`) use ``avg_cost`` as their
+reference point.
 """
 
 from __future__ import annotations
@@ -231,6 +232,122 @@ class TrendFollower(Agent):
         if view.moving_average is None or view.moving_average <= 0:
             return 0.0
         return self.trend_gain * math.log(view.reference_price / view.moving_average)
+
+
+def prospect_value(x: np.ndarray | float, loss_aversion: float, alpha: float,
+                   beta: float) -> np.ndarray:
+    """Prospect-theory value function (Tversky and Kahneman 1992, eq. 1).
+
+    ``v(x) = x ** alpha`` for ``x >= 0`` and
+    ``v(x) = -loss_aversion * (-x) ** beta`` for ``x < 0``.
+    """
+    x = np.asarray(x, dtype=float)
+    gains = np.abs(x) ** alpha
+    losses = -loss_aversion * np.abs(x) ** beta
+    return np.where(x >= 0, gains, losses)
+
+
+class LossAverseTrendFollower(TrendFollower):
+    """Trend-follower that chooses buy, hold or sell by prospect-theory value.
+
+    Phase 5 (DESIGN_LOG "Phase 5 build", 5.1). The trend signal is the same
+    as a trend-follower's, ``r_hat = g_c * log(p / MA_i)``, and is read as
+    the expected next-day log return. The agent believes
+
+        log p' ~ Normal(log p + r_hat - sigma^2 / 2, sigma^2),
+
+    so its expected price is ``p * exp(r_hat)``, where ``p`` is the
+    reference price and ``sigma`` a fixed volatility belief. With ``q``
+    shares held at average cost ``c`` (the reference point) and a lot of
+    ``n`` shares, each action leads to a gain or loss ``x`` measured against
+    the reference point, with the trade itself assumed to happen at ``p``:
+
+    * hold: ``x = q (p' - c)``
+    * sell: ``x = n (p - c) + (q - n)(p' - c)``
+    * buy:  ``x = q (p' - c) + n (p' - p)``
+
+    Realised and paper gains are added together (one account). A flat agent
+    compares hold (``x = 0``) with buy. The agent takes the action with the
+    largest ``E[v(x)]``, computed by Gauss-Hermite quadrature; on an exact
+    tie it holds. Holding submits nothing. A buy or sell is priced by the
+    common rule, ``p_hat (1 -/+ k)``, when it agrees with the signal, and at
+    the current price shaded the same way, ``p (1 -/+ k)``, when it goes
+    against the signal (or the signal is zero), so that an order against the
+    trend is not placed far from the market.
+    """
+
+    type_name = "loss_averse_trend_follower"
+
+    def __init__(self, agent_id: int, trend_gain: float, window_ticks: int,
+                 loss_aversion: float, alpha: float, beta: float,
+                 volatility_belief: float, quadrature_nodes: int, **kwargs: float) -> None:
+        super().__init__(agent_id, trend_gain=trend_gain, window_ticks=window_ticks, **kwargs)
+        if loss_aversion <= 0 or alpha <= 0 or beta <= 0:
+            raise ValueError("loss_aversion, alpha and beta must be positive")
+        if volatility_belief <= 0 or int(quadrature_nodes) < 2:
+            raise ValueError("volatility_belief must be positive and quadrature_nodes >= 2")
+        self.loss_aversion = float(loss_aversion)
+        self.alpha = float(alpha)
+        self.beta = float(beta)
+        self.volatility_belief = float(volatility_belief)
+        # Probabilists' Hermite nodes: sum(w * g(z)) approximates E[g(Z)] for
+        # Z ~ N(0, 1) once the weights are normalised to sum to one.
+        z, w = np.polynomial.hermite_e.hermegauss(int(quadrature_nodes))
+        self._z = z
+        self._w = w / w.sum()
+        self.last_values: Optional[dict] = None  # expected values of the last decision
+
+    def expected_values(self, p: float, r_hat: float) -> dict:
+        """``E[v(x)]`` of each available action at reference price ``p``.
+
+        Keys are ``"hold"``, ``"sell"`` (if the agent holds shares) and
+        ``"buy"`` (if it can afford at least one share at ``p``).
+        """
+        s = self.volatility_belief
+        p_next = p * np.exp(r_hat - 0.5 * s * s + s * self._z)
+        q = self.shares
+        c = self.avg_cost if self.avg_cost is not None else 0.0
+        paper = q * (p_next - c) if q > 0 else np.zeros_like(p_next)
+        outcomes = {"hold": paper}
+        n_sell = min(self.order_size, q)
+        if n_sell > 0:
+            outcomes["sell"] = n_sell * (p - c) + (q - n_sell) * (p_next - c)
+        n_buy = min(self.order_size, int(math.floor(self.cash / p + 1e-12)))
+        if n_buy > 0:
+            outcomes["buy"] = paper + n_buy * (p_next - p)
+        return {
+            action: float(np.dot(self._w, prospect_value(x, self.loss_aversion, self.alpha, self.beta)))
+            for action, x in outcomes.items()
+        }
+
+    def choose_action(self, p: float, r_hat: float) -> str:
+        """``"buy"``, ``"hold"`` or ``"sell"``: the largest expected value,
+        hold on an exact tie."""
+        values = self.expected_values(p, r_hat)
+        self.last_values = values
+        best = max(values.values())
+        if values["hold"] == best:
+            return "hold"
+        return max((a for a in values if a != "hold"), key=lambda a: values[a])
+
+    def decide(self, view: MarketView, rng: np.random.Generator) -> Optional[OrderIntent]:
+        r_hat = self.expected_return(view, rng)
+        if not math.isfinite(r_hat):
+            return None
+        p = view.reference_price
+        action = self.choose_action(p, r_hat)
+        if action == "hold":
+            return None
+        side = Side.BUY if action == "buy" else Side.SELL
+        k = rng.uniform(0.0, self.spread_k_max)
+        agrees = (side is Side.BUY and r_hat > 0) or (side is Side.SELL and r_hat < 0)
+        anchor = p * math.exp(r_hat) if agrees else p
+        limit = anchor * (1.0 - k) if side is Side.BUY else anchor * (1.0 + k)
+        price_ticks = self.to_ticks(limit)
+        quantity = self.affordable_quantity(side, price_ticks)
+        if quantity <= 0:
+            return None
+        return OrderIntent(side=side, price_ticks=price_ticks, quantity=quantity)
 
 
 class NoiseTrader(Agent):

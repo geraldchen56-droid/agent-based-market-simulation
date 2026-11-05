@@ -34,6 +34,21 @@ Phase 2 scope
   per day and the overall fraction are recorded so the "book rarely empties"
   requirement is measured rather than assumed.
 
+Phase 5 additions
+-----------------
+* **Loss-averse trend-followers.** ``agents.loss_averse.share`` of the
+  trend-followers (rounded half up to a whole number of agents) are built as
+  :class:`~agents.LossAverseTrendFollower` instead. Which ones is drawn from
+  a second generator seeded from ``(seed, 1)``, so the main generator, and
+  with it the arrival order and the fundamental path, is the same at every
+  share; a share of 0 reproduces the baseline run exactly.
+* **Circuit breaker.** With ``circuit_breaker.enabled`` a
+  :class:`~circuit_breaker.CircuitBreaker` tests the mid-price after every
+  tick against the previous day's close. On a halted tick the drawn agent's
+  resting order is cancelled, as on any activation, but it submits nothing;
+  expiry and the fundamental carry on as usual. Tick rows carry a
+  ``halted`` flag and ``SimulationResult.halts`` lists every trigger.
+
 Everything is driven by one ``numpy.random.Generator`` seeded from the
 ``seed`` argument, so a run is reproducible from ``(config, seed)``.
 """
@@ -42,14 +57,16 @@ from __future__ import annotations
 
 import argparse
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional
 
 import numpy as np
 import pandas as pd
 
-from agents import Agent, Fundamentalist, MarketView, NoiseTrader, TrendFollower
+from agents import (Agent, Fundamentalist, LossAverseTrendFollower, MarketView, NoiseTrader,
+                    TrendFollower)
+from circuit_breaker import CircuitBreaker
 from config import DEFAULT_CONFIG_PATH, load_config
 from orderbook import OrderBook, Side, Trade
 
@@ -69,6 +86,7 @@ class SimulationResult:
     ``trades``: the book's trade log.
     ``agents``: final state per agent.
     ``summary``: scalar diagnostics (fraction of ticks with no mid-price, ...).
+    ``halts``: one row per circuit-breaker trigger (empty without a breaker).
     """
 
     seed: int
@@ -77,17 +95,27 @@ class SimulationResult:
     trades: pd.DataFrame
     agents: pd.DataFrame
     summary: Dict[str, float]
+    halts: pd.DataFrame = field(default_factory=pd.DataFrame)
+
+
+def n_loss_averse(share: float, n_trend_followers: int) -> int:
+    """Number of trend-followers converted: ``share * n`` rounded half up."""
+    if not 0 <= share <= 1:
+        raise ValueError("loss-averse share must lie in [0, 1]")
+    return int(math.floor(share * n_trend_followers + 0.5))
 
 
 def build_agents(cfg: Mapping[str, Any], tick_size: float,
-                 rng: Optional[np.random.Generator] = None) -> List[Agent]:
+                 rng: Optional[np.random.Generator] = None,
+                 treatment_rng: Optional[np.random.Generator] = None) -> List[Agent]:
     """Create the agent population from the ``agents`` config block.
 
     Agent ids are consecutive integers equal to the index in the returned
     list: fundamentalists first, then trend-followers, then noise traders.
     ``rng`` draws the trend-followers' horizons ``L_i`` (a fresh generator
     seeded with 0 is used if none is given, which only matters outside a
-    :class:`Market`).
+    :class:`Market`). ``treatment_rng`` picks which trend-followers become
+    loss-averse (Phase 5); it is only used when that share is positive.
     """
     a = cfg["agents"]
     rng = np.random.default_rng(0) if rng is None else rng
@@ -110,10 +138,23 @@ def build_agents(cfg: Mapping[str, Any], tick_size: float,
     max_window_days = int(t["max_window_days"])
     # Horizons L_i ~ U{1, ..., max_window_days} days, drawn once per run.
     horizons = rng.integers(1, max_window_days + 1, size=int(t["count"]))
-    for days in horizons:
-        agents.append(TrendFollower(len(agents), trend_gain=t["trend_gain"],
-                                    window_ticks=int(days) * ticks_per_day,
-                                    spread_k_max=t["spread_k_max"], **common))
+    la = a.get("loss_averse")
+    n_la = n_loss_averse(float(la["share"]), int(t["count"])) if la else 0
+    converted: set = set()
+    if n_la > 0:
+        treatment_rng = np.random.default_rng(0) if treatment_rng is None else treatment_rng
+        converted = set(int(i) for i in treatment_rng.choice(int(t["count"]), size=n_la, replace=False))
+    for j, days in enumerate(horizons):
+        if j in converted:
+            agents.append(LossAverseTrendFollower(
+                len(agents), trend_gain=t["trend_gain"], window_ticks=int(days) * ticks_per_day,
+                loss_aversion=la["loss_aversion"], alpha=la["alpha"], beta=la["beta"],
+                volatility_belief=la["volatility_belief"], quadrature_nodes=la["quadrature_nodes"],
+                spread_k_max=t["spread_k_max"], **common))
+        else:
+            agents.append(TrendFollower(len(agents), trend_gain=t["trend_gain"],
+                                        window_ticks=int(days) * ticks_per_day,
+                                        spread_k_max=t["spread_k_max"], **common))
     n = a["noise_trader"]
     for _ in range(n["count"]):
         agents.append(NoiseTrader(len(agents), return_std=n["return_std"],
@@ -147,8 +188,14 @@ class Market:
         self.log_fundamental = math.log(float(fund["initial_value"]))
         self.fundamental_tick_std = float(fund["daily_volatility"]) / math.sqrt(self.ticks_per_day)
 
-        self.agents = build_agents(cfg, self.tick_size, self.rng)
+        self.agents = build_agents(cfg, self.tick_size, self.rng,
+                                   treatment_rng=np.random.default_rng([self.seed, 1]))
         self.n_agents = len(self.agents)
+
+        cb = cfg.get("circuit_breaker")
+        self.breaker: Optional[CircuitBreaker] = (
+            CircuitBreaker.from_config(cfg) if cb and cb.get("enabled", False) else None)
+        self._day_last_mid: Optional[float] = None  # last defined mid of the current day
 
         # Prefix sums of reference prices: _ref_cumsum[n] is the sum of the
         # first n recorded reference prices, so the mean of the last w of
@@ -203,6 +250,10 @@ class Market:
     def step(self) -> None:
         """Advance the simulation by one tick (see module docstring)."""
         t = self.tick
+        if t > 0 and t % self.ticks_per_day == 0:
+            if self.breaker is not None:
+                self.breaker.start_day(t // self.ticks_per_day, self._day_last_mid)
+            self._day_last_mid = None
         self.book.advance_to(t)
         if t > 0:
             self.log_fundamental += self.fundamental_tick_std * self.rng.standard_normal()
@@ -212,10 +263,11 @@ class Market:
         for order in self.book.active_orders_for_agent(agent.agent_id):
             self.book.cancel(order.order_id)
 
+        halted = self.breaker is not None and self.breaker.is_halted(t)
         # The moving average is over reference prices *before* this tick's
         # action, so the signal uses only information already in the market.
-        view = self._view_for(agent, t)
-        intent = agent.decide(view, self.rng)
+        # During a halt the agent has cancelled its order and submits nothing.
+        intent = None if halted else agent.decide(self._view_for(agent, t), self.rng)
         trades: tuple = ()
         order_sign, order_qty, filled_qty = 0, 0, 0
         if intent is not None:
@@ -233,7 +285,10 @@ class Market:
         mid = self.current_mid()
         if mid is not None:
             self.reference_price = mid
+            self._day_last_mid = mid
         self._push_reference(self.reference_price)
+        if self.breaker is not None:
+            self.breaker.check(t, mid)
 
         bb, ba = self.book.best_bid(), self.book.best_ask()
         self._tick_rows.append((
@@ -243,7 +298,7 @@ class Market:
             math.nan if ba is None else ba * self.tick_size,
             len(trades), sum(tr.quantity for tr in trades),
             self.book.bids.total_quantity, self.book.asks.total_quantity,
-            agent.agent_id, agent.type_name, order_sign, order_qty, filled_qty,
+            agent.agent_id, agent.type_name, order_sign, order_qty, filled_qty, halted,
         ))
         self.tick = t + 1
 
@@ -268,7 +323,7 @@ class Market:
         ticks = pd.DataFrame(self._tick_rows, columns=[
             "tick", "day", "fundamental", "mid", "best_bid", "best_ask",
             "n_trades", "volume", "bid_depth", "ask_depth", "agent_id", "agent_type",
-            "order_sign", "order_quantity", "filled_quantity",
+            "order_sign", "order_quantity", "filled_quantity", "halted",
         ])
         days = _daily_table(ticks)
         trades = self.book.trades_to_dataframe()
@@ -288,8 +343,15 @@ class Market:
             "n_trades": float(len(trades)),
             "mean_bid_depth": float(ticks["bid_depth"].mean()) if n_ticks else math.nan,
             "mean_ask_depth": float(ticks["ask_depth"].mean()) if n_ticks else math.nan,
+            "halted_tick_fraction": float(ticks["halted"].mean()) if n_ticks else math.nan,
         }
-        return SimulationResult(self.seed, ticks, days, trades, agents, summary)
+        events = [] if self.breaker is None else self.breaker.events
+        halts = pd.DataFrame([vars(e) for e in events], columns=[
+            "level", "tick", "day", "mid", "reference", "halt_start", "halt_end"])
+        if self.breaker is not None:
+            for i in range(len(self.breaker.levels)):
+                summary[f"n_halts_level{i + 1}"] = float((halts["level"] == i + 1).sum())
+        return SimulationResult(self.seed, ticks, days, trades, agents, summary, halts)
 
 
 def _daily_table(ticks: pd.DataFrame) -> pd.DataFrame:

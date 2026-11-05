@@ -1355,7 +1355,7 @@ first.
 
 ---
 
-## Phase 5 specification (approved 2026-11-05, NOT yet built): loss-averse trend-followers and circuit breaker
+## Phase 5 specification (approved 2026-11-05; built 2026-11-06, see "Phase 5 build" below): loss-averse trend-followers and circuit breaker
 
 Recorded 2026-11-05 from Gerald's answers. Phase 4 (above) is the
 trend-follower share experiment; this section specifies the phase after
@@ -1458,3 +1458,221 @@ reproducibility from the seed; each breaker level firing at its threshold
 and not below; one trigger per level per day; no Level 1/2 halt in the
 last 9 ticks; no submissions during a halt; book contents identical before
 and after a halt apart from expiries; Level 3 halting to the end of the day.
+
+---
+
+## 2026-11-06 - Phase 5 build: loss-averse trend-followers and circuit breaker
+
+Built to the specification above (P.0 to P.4) and the decision rule Gerald
+approved on 2026-11-06. New files: `circuit_breaker.py`,
+`tests/test_loss_averse.py`, `tests/test_circuit_breaker.py`. Changed:
+`agents.py` (`prospect_value`, `LossAverseTrendFollower`), `market.py`
+(treatment, breaker, halt handling, output), `config.py` and `config.yaml`
+(`agents.loss_averse`, `circuit_breaker`, Phase 6 settings). With the
+treatment share at 0 and the breaker off, a run is identical tick for tick
+to the Phase 4 code (tested), so no earlier result changes.
+
+### 5.1 The decision rule (approved by Gerald, 2026-11-06)
+
+A loss-averse trend-follower forms the same signal as a trend-follower,
+`r_hat = g_c ln(p / MA_i)`, and reads it as the expected next-day log
+return. It believes
+
+    ln p' ~ N(ln p + r_hat - sigma^2 / 2, sigma^2),
+
+so `E[p'] = p e^{r_hat}`, where `p` is the reference price. It holds `q`
+shares at average cost `c` (the reference point, Phase 2 decision 8) and
+trades a lot of `n = 10` shares capped by its budget. Each action leads to a
+gain or loss `x` measured against the reference point, the trade assumed to
+happen at `p`:
+
+| Action | x |
+|--------|---|
+| hold | `q (p' - c)` |
+| sell `n` | `n (p - c) + (q - n)(p' - c)` |
+| buy `n` | `q (p' - c) + n (p' - p)` |
+
+The agent takes the action with the largest `E[v(x)]`, with
+`v(x) = x^alpha` for gains and `-lambda (-x)^beta` for losses,
+`lambda = 2.25`, `alpha = beta = 0.88` (Kahneman and Tversky 1979; the
+parameter values are the medians of Tversky and Kahneman 1992). A flat agent
+compares hold (`x = 0`) with buy. The expectation is computed by 41-point
+Gauss-Hermite quadrature (a check against 400,000 Monte Carlo draws agrees to
+within 0.5%).
+
+Order price: a buy or sell that agrees with the signal uses the common rule,
+`p_hat (1 -/+ k)` with `p_hat = p e^{r_hat}`; one that goes against the
+signal, or is made on a zero signal, is quoted at the current price shaded
+the same way, `p (1 -/+ k)`. Otherwise a sell chosen on a rising signal would
+be priced above `p_hat` and would almost never fill. Holding submits nothing
+(the agent has already cancelled its old order on activation, as every agent
+does).
+
+*Why this form.* The direction of the crash effect is not built in (P.0
+item 1): which way the agent leans depends on where its position sits
+relative to its reference point, through the kink at zero (risk aversion
+near the reference point), concavity in gains and convexity in losses.
+
+### 5.2 Decisions inside the approved form
+
+1. **Volatility belief `sigma` = 0.0114, fixed** (Gerald, 2026-11-06): the
+   S&P 500 daily return volatility 1990-2025 (Table 2 of the paper). Not
+   calibrated. Alternative rejected: each agent's realised volatility over
+   its own window, which would add a second mechanism (reaction to
+   volatility clustering) that the paper would then have to separate from
+   loss aversion.
+2. **One account** (Gerald, 2026-11-06): realised and paper gains are added
+   into one `x`. Alternative: `v(realised) + E[v(paper)]`, the realisation
+   utility that Barberis and Xiong (2009) find predicts the disposition
+   effect more reliably. Rejected for simplicity; it would build in a
+   stronger reluctance to sell at a loss.
+3. **Scale.** Because `alpha = beta`, `v(kx) = k^alpha v(x)`, so the choice
+   does not depend on the money unit or on how large the position is
+   relative to wealth, only on the shape of the outcomes. `x` is therefore
+   left in money units.
+4. **Lot used in the decision.** The decision compares lots of
+   `min(10, q)` (sell) and `min(10, floor(cash / p))` (buy) shares at `p`;
+   the order actually sent is then capped at its own limit price by the
+   common budget rule. The two differ only for an agent with almost no cash.
+5. **Ties.** On an exact tie the agent holds. Ties occur only in degenerate
+   cases (for example a flat agent with a zero signal compares 0 with a
+   negative value, which is not a tie).
+6. **No cost basis.** Under `endowment_cost_basis: zero` an agent can hold
+   shares with no recorded cost; the rule then uses `c = 0`. The baseline
+   uses `fundamental`, so this never happens in the experiments.
+7. **The `lambda = 1` control** (Gerald, 2026-11-06): the same rule with no
+   loss aversion is in the Phase 6 robustness list, so the effect of loss
+   aversion can be separated from the effect of switching from the signal
+   rule to a utility rule.
+
+### 5.3 What the rule does
+
+At `sigma = 0.0114`, `q = 100`, `n = 10`, `p = 100` (rows: `g = ln(p / c)`;
+columns: `r_hat / sigma`; B = buy, S = sell; the test suite checks this
+table):
+
+| g | -1 | -0.25 | 0 | +0.25 | +0.5 |
+|---|---|---|---|---|---|
+| -15% | S | S | B | B | B |
+| -1% | S | S | S | B | B |
+| 0% | S | S | S | S | B |
+| +15% | S | S | S | B | B |
+
+A trend-follower sells whenever `r_hat < 0` and buys whenever `r_hat > 0`.
+The loss-averse agent differs in three places: near its reference point it
+sells on weak up-signals (the kink makes it risk-averse there); deep in
+losses it buys on a flat signal (convexity in losses makes it risk-seeking:
+it doubles down); and when flat it buys only if `r_hat > 0.34 sigma`. An
+agent with a position almost never chooses "hold", because a one-lot trade
+is a small change to a large position and one of the two directions nearly
+always raises `E[v(x)]` a little. In smoke runs with the Phase 3 parameters
+(6 seeds, 600 days, half the trend-followers converted) loss-averse agents
+submitted nothing on about 40% of their activations, mostly while flat after
+selling near their cost basis. These runs are a check that the code works,
+not results. With the Phase 3b parameters the share is much higher (5.9).
+
+### 5.4 Treatment
+
+`round(s * N_tc)` trend-followers (half up; 5 of 50 at 10%) are converted,
+keeping their own horizons `L_i`. Which ones is drawn from a second
+generator seeded with `(seed, 1)`, not from the run's main generator. The
+main generator therefore draws the same horizons, arrivals and fundamental
+path at every share (common random numbers across treatment levels until
+behaviour differs), and a share of 0 reproduces the baseline run exactly.
+Alternative rejected: drawing the conversion from the main generator, which
+would shift every later random number and lose the pairing across shares.
+
+### 5.5 Circuit breaker details not fixed by P.3
+
+1. **Reference when a day has no close.** If day `d - 1` ends with no
+   defined mid-price, the previous reference is kept.
+2. **Several levels in one tick.** If one tick's mid is below several
+   untriggered levels, all of them fire (each is used up for the day) and
+   the longest halt applies. On the NYSE a fall past 13% before a Level 1
+   halt would trigger Level 2 directly; recording both keeps the
+   once-a-day rule simple and changes nothing about the halt.
+3. **Testing during a halt.** The mid is tested on halted ticks too. Prices
+   can still move then (orders expire and are cancelled), so a Level 3 fall
+   during a Level 1 halt starts the Level 3 halt. A new halt that ends later
+   extends the current one.
+4. **Halts stop at the close.** A halt never carries into the next day
+   (matters only for the 25-tick robustness halt started late in the day).
+   NYSE Level 1 and 2 halts cannot start after 3:25 p.m., so the real rule
+   never needs this.
+5. **Halt length 0** records the trigger without halting (the P.3
+   robustness value "0 = no halt at Levels 1 and 2").
+
+### 5.6 What agents do during a halt
+
+An agent drawn on a halted tick cancels its resting order, as on every
+activation, and submits nothing; its decision rule is not run. Expiry and the
+fundamental continue (P.0 item 2). P.4 asked for "book contents identical
+before and after a halt apart from expiries"; since P.0 allows cancellations,
+the test checks the stronger property that matters: during a halt no order
+is added to the book and no order is filled, so the book can only lose
+orders, through expiry or cancellation. Because a halted tick does not call
+the decision rule, the random-number streams of breaker-on and breaker-off
+runs separate at the first halt; Phase 6 pairs them by seed, so the
+comparison is like for like up to that point.
+
+### 5.7 Output added
+
+`ticks` gains a `halted` column. `SimulationResult.halts` has one row per
+trigger (level, tick, day, mid, reference, first and last halted tick).
+`summary` gains `halted_tick_fraction` and, with the breaker on,
+`n_halts_level1` to `n_halts_level3`.
+
+### 5.8 Tests (58 new; 246 pass, 2 skip without the S&P 500 file)
+
+Value function points, `lambda` asymmetry, concavity and convexity; the
+three outcome formulas against Monte Carlo; the approved choice table;
+flat-agent entry threshold; reference point after a purchase, a partial
+sale and when flat; order price with and without agreement with the
+signal; conversion count, reproducibility, horizons kept, share 0 equal to
+the baseline run, cash and shares conserved; each breaker level firing at
+its threshold and not above it; several levels at once; halt window; one
+trigger per level per day and reset the next day; Level 1 and 2 cut-off in
+the last 9 ticks; Level 3 to the end of the day, early and late; halts
+stopping at the close; zero-length halts; reference carried over a day
+without a close; no orders or trades during a halt; the book only losing
+orders through a halt; breaker off equal to no breaker block; config
+validation.
+
+### 5.9 Check on the Phase 3b parameters (2026-11-06; no model change)
+
+The code was built before the Phase 3b recalibration landed and was then
+applied on top of it. The full suite passes on the new `config.yaml` (246
+pass, 2 skip). Smoke runs (6 seeds, 600 days, `scratchpad`, not saved;
+checks, not results):
+
+| Loss-averse share | Breaker | Undefined mid | Halts per run | Loss-averse activations with no order |
+|---|---|---|---|---|
+| 0% | off | 1.0% | 0 | - |
+| 0% | on | 1.2% | 1.3 | - |
+| 50% | off | 1.1% | 0 | 0.74 |
+| 50% | on | 1.0% | 0.7 | 0.78 |
+
+The no-order share rose from about 0.40 to about 0.75. The reason is the
+scale of the signal. With `g_c = 0.205` and every trend-follower on a
+one-day window (`L_max = 1`, 3b.5), the expected return is small next to
+the belief `sigma = 0.0114`: across 3 seeds at 50%, the median of
+`|r_hat| / sigma` at a decision is 0.06, the 90th percentile 0.20, and
+`r_hat > 0.34 sigma` (the flat agent's entry threshold) occurs on 1.5% of
+decisions. So the agents act mainly on their reference point: near or above
+cost they sell (the 0% and +15% rows of the 5.3 table at `r_hat` near 0),
+and once flat they almost never buy back. The share of loss-averse agents
+holding no shares was 0.04-0.64 at day 100 and 0.64-1.00 at day 599. Over a
+run the treatment therefore turns into loss-averse agents selling out and
+leaving, which is the disposition effect operating, but it also means the
+"share" of loss-averse traders falls in effect through the run, in the same
+way as the trend-followers' wealth share in 3b.4.
+
+This follows from the approved rule (P.2, `sigma` fixed at 0.0114, not
+calibrated) and the calibrated parameters, so nothing was changed. It is
+for Gerald to decide before Phase 6 (PROGRESS, flags). Options: (a) keep it
+and report the loss-averse agents' share of shares held and of activity
+alongside the headcount share, as for wealth in 3b.4; (b) set the belief
+`sigma` to the scale of the agents' own signal, for example the standard
+deviation of the trend-followers' one-day price change, so that `r_hat /
+sigma` is of order one; (c) revisit `L_max = 1` first (3b.5 item 3), since
+a longer horizon gives a larger signal.

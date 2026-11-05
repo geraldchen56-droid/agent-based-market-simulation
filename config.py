@@ -49,6 +49,35 @@ def _number(block: Mapping[str, Any], key: str, where: str, *, minimum: float | 
     return value
 
 
+def _halt_ticks_ok(value: Any) -> bool:
+    return value == "rest_of_day" or (isinstance(value, int) and not isinstance(value, bool) and value >= 0)
+
+
+def _validate_breaker(cb: Mapping[str, Any], ticks_per_day: int) -> None:
+    """Check the ``circuit_breaker`` block (Phase 5)."""
+    if not isinstance(_require(cb, "enabled", "circuit_breaker"), bool):
+        raise ValueError("config: circuit_breaker.enabled must be true or false")
+    cut = _number(cb, "late_cutoff_ticks", "circuit_breaker", minimum=0, integer=True)
+    if cut >= ticks_per_day:
+        raise ValueError("config: circuit_breaker.late_cutoff_ticks must be < time.ticks_per_day")
+    levels = _require(cb, "levels", "circuit_breaker")
+    if not isinstance(levels, list) or not levels:
+        raise ValueError("config: circuit_breaker.levels must be a non-empty list")
+    previous = 0.0
+    for i, lv in enumerate(levels):
+        where = f"circuit_breaker.levels[{i}]"
+        if not isinstance(lv, Mapping):
+            raise ValueError(f"config: {where} must be a mapping")
+        d = _number(lv, "decline", where, minimum=0, strict=True)
+        if d >= 1 or d <= previous:
+            raise ValueError("config: circuit_breaker declines must lie in (0, 1) and increase by level")
+        previous = d
+        if not _halt_ticks_ok(_require(lv, "halt_ticks", where)):
+            raise ValueError(f"config: {where}.halt_ticks must be a non-negative integer or rest_of_day")
+        if not isinstance(_require(lv, "late_cutoff", where), bool):
+            raise ValueError(f"config: {where}.late_cutoff must be true or false")
+
+
 def validate_config(cfg: Mapping[str, Any]) -> None:
     """Check types and ranges for the blocks used so far. Later phases add
     their own checks here."""
@@ -88,6 +117,18 @@ def validate_config(cfg: Mapping[str, Any]) -> None:
     total = sum(agents[n]["count"] for n in ("fundamentalist", "trend_follower", "noise_trader"))
     if total < 1:
         raise ValueError("config: at least one agent is required")
+    if "loss_averse" in agents:
+        la = agents["loss_averse"]
+        where = "agents.loss_averse"
+        share = _number(la, "share", where, minimum=0)
+        if share > 1:
+            raise ValueError("config: agents.loss_averse.share must be <= 1")
+        for key in ("loss_aversion", "alpha", "beta", "volatility_belief"):
+            _number(la, key, where, minimum=0, strict=True)
+        _number(la, "quadrature_nodes", where, minimum=2, integer=True)
+
+    if "circuit_breaker" in cfg:
+        _validate_breaker(cfg["circuit_breaker"], int(time["ticks_per_day"]))
 
     # Phase 3 blocks are optional for the market itself but validated when present.
     if "analysis" in cfg:
@@ -140,6 +181,20 @@ def validate_config(cfg: Mapping[str, Any]) -> None:
         _number(nm, "max_evaluations", "calibration.nelder_mead", minimum=1, integer=True)
         _number(nm, "xatol", "calibration.nelder_mead", minimum=0, strict=True)
         _number(nm, "fatol", "calibration.nelder_mead", minimum=0, strict=True)
+    if "experiments" in cfg and "loss_aversion" in cfg["experiments"]:
+        lx = cfg["experiments"]["loss_aversion"]
+        where = "experiments.loss_aversion"
+        _number(lx, "n_seeds", where, minimum=1, integer=True)
+        for v in _require(lx, "shares", where):
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= 1:
+                raise ValueError(f"config: {where}.shares must lie in [0, 1]")
+        rob = _require(lx, "robustness", where)
+        for v in _require(rob, "loss_aversion", f"{where}.robustness"):
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0:
+                raise ValueError(f"config: {where}.robustness.loss_aversion values must be positive")
+        for v in _require(rob, "halt_ticks", f"{where}.robustness"):
+            if not _halt_ticks_ok(v):
+                raise ValueError(f"config: {where}.robustness.halt_ticks values must be >= 0 or rest_of_day")
     if "experiments" in cfg:
         ex = _require(cfg["experiments"], "trend_follower_share", "experiments")
         where = "experiments.trend_follower_share"

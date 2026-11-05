@@ -88,6 +88,40 @@ agents:
     # Fixed, not calibrated. Remove the key to use time.order_lifetime_days.
     order_lifetime_ticks: 50
 
+  loss_averse:
+    # Phase 5 treatment (DESIGN_LOG "Phase 5 build"). share is the fraction
+    # of the trend-followers converted to loss-averse trend-followers,
+    # rounded half up to whole agents and chosen at random once per run
+    # (from a generator seeded with (seed, 1)). 0 = baseline market.
+    share: 0.0
+    # Prospect-theory value function v(x) = x^alpha for gains and
+    # -loss_aversion * (-x)^beta for losses (Tversky and Kahneman 1992
+    # medians). loss_aversion = 1 is the no-loss-aversion control.
+    loss_aversion: 2.25
+    alpha: 0.88
+    beta: 0.88
+    # Fixed belief about the daily volatility of the log price: the S&P 500
+    # daily return volatility 1990-2025 (results/real_moments.json). Not
+    # calibrated.
+    volatility_belief: 0.0114
+    # Gauss-Hermite nodes for E[v(x)] under the normal belief.
+    quadrature_nodes: 41
+
+circuit_breaker:
+  # Market-wide breaker on the NYSE Rule 7.12 pattern (Phase 5,
+  # circuit_breaker.py). Off in the baseline market.
+  enabled: false
+  # Levels 1 and 2 cannot fire in the last late_cutoff_ticks ticks of the
+  # day: the NYSE 3:25 p.m. cut-off is 35 of 390 minutes, 9 of 100 ticks.
+  late_cutoff_ticks: 9
+  # Fall below the previous day's close that fires each level. halt_ticks is
+  # the halt length in ticks (15 minutes = 15/390 of a day = 3.8 ticks,
+  # rounded to 4) or rest_of_day; 0 records the trigger without halting.
+  levels:
+    - {decline: 0.07, halt_ticks: 4, late_cutoff: true}
+    - {decline: 0.13, halt_ticks: 4, late_cutoff: true}
+    - {decline: 0.20, halt_ticks: rest_of_day, late_cutoff: false}
+
 analysis:
   # Run length and burn-in: each run is n_days days, the first burn_in_days
   # are discarded and the rest analysed. Shortened on 2026-11-06 from 2,100
@@ -179,3 +213,15 @@ experiments:
     # Example price paths (main sweep) are drawn from this seed at these shares.
     example_seed: 0
     example_shares: [0.0, 0.30, 0.60]
+
+  # Phase 6 (not yet run): loss-averse share x circuit breaker. Settings
+  # agreed so far; the remaining choices are listed in PROGRESS.md.
+  loss_aversion:
+    n_seeds: 400
+    shares: [0.0, 0.10, 0.20, 0.30, 0.40, 0.50]
+    breaker: [false, true]
+    robustness:
+      # 1.0 is the control: the same utility rule with no loss aversion.
+      loss_aversion: [1.0, 1.5, 2.25, 3.0]
+      # Level 1 and 2 halt lengths in ticks (0 = no halt at those levels).
+      halt_ticks: [0, 4, 25, rest_of_day]
