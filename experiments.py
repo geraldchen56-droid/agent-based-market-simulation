@@ -417,8 +417,13 @@ def fit_count_model(share: np.ndarray, counts: np.ndarray, family: str = "poisso
     elif family == "negative_binomial":
         beta_p, _, _ = _fit_poisson(X, y, beta0)
         start = np.append(beta_p, math.log(0.5))
+        # log alpha is bounded to [-20, 10]: alpha = e^-20 is the Poisson
+        # limit for any count in these data, and without the bound a fit
+        # with no overdispersion drives log alpha towards minus infinity
+        # until exp(-log alpha) overflows.
+        bounds = [(None, None)] * k + [(-20.0, 10.0)]
         res = optimize.minimize(lambda p: -_nb_loglik(p, X, y), start, jac=lambda p: -_nb_grad(p, X, y),
-                                method="L-BFGS-B", options=dict(maxiter=500, gtol=1e-8))
+                                method="L-BFGS-B", bounds=bounds, options=dict(maxiter=500, gtol=1e-8))
         params = res.x
         converged = bool(res.success)
         loglik = -res.fun
@@ -473,6 +478,11 @@ def _numerical_hessian(fun, x: np.ndarray, h: float = 1e-4) -> np.ndarray:
     return H
 
 
+# NB2 alpha below this is treated as the Poisson limit (log alpha is
+# bounded at -20 in fit_count_model, alpha = 2e-9).
+NB_ALPHA_FLOOR = 1e-6
+
+
 def regression_analysis(by_seed: pd.DataFrame, overdispersion_limit: float = 1.5,
                         n_boot: int = 500, seed: int = 0) -> Dict[str, Any]:
     """Poisson (and, if overdispersed, negative-binomial) regressions of the
@@ -486,8 +496,18 @@ def regression_analysis(by_seed: pd.DataFrame, overdispersion_limit: float = 1.5
     out: Dict[str, Any] = {"poisson_linear": poisson}
     family = "poisson"
     if poisson["dispersion"] > overdispersion_limit:
+        nb = fit_count_model(s, y, "negative_binomial", "linear")
+        out["negative_binomial_linear"] = nb
         family = "negative_binomial"
-        out["negative_binomial_linear"] = fit_count_model(s, y, family, "linear")
+        # An NB2 fit whose alpha ends at the lower bound is the Poisson
+        # model; its numerical standard errors are not defined there, so
+        # inference uses the Poisson fit (DESIGN_LOG 4.11). This happens
+        # when a high Pearson dispersion comes from a misspecified linear
+        # curve rather than from overdispersion.
+        if nb["alpha"] < NB_ALPHA_FLOOR:
+            family = "poisson"
+            out["family_note"] = (f"negative binomial alpha {nb['alpha']:.2e} at the lower bound "
+                                  "(Poisson limit); Poisson used for inference")
     out["family_used"] = family
     linear = out[f"{family}_linear"] if family == "negative_binomial" else poisson
     quad = fit_count_model(s, y, family, "quadratic")
@@ -783,6 +803,30 @@ def run_phase4(cfg: Mapping[str, Any], out: Path, workers: int = 4, n_seeds: Opt
     return results
 
 
+def regression_from_saved(cfg: Mapping[str, Any], out: Path, name: str, liquid_only: bool) -> Dict[str, Any]:
+    """Refit the crash-count regressions from a saved per-seed CSV without
+    rerunning any simulation. ``liquid_only`` drops the levels flagged
+    illiquid in the saved summary and writes
+    ``phase4_regression_{name}_liquid_only.json`` (the sensitivity check
+    in DESIGN_LOG 4.10); otherwise the sweep's own rule (4.7) applies and
+    ``phase4_regression_{name}.json`` is rewritten."""
+    ex = cfg["experiments"]["trend_follower_share"]
+    boot = ex["bootstrap"]
+    spec = ex[name]
+    by_seed = pd.read_csv(out / f"phase4_by_seed_{name}.csv")
+    summary = pd.read_csv(out / f"phase4_{name}.csv")
+    illiquid = [float(x) for x in summary.loc[~summary["liquid"].astype(bool), "share"]]
+    excluded = illiquid if (liquid_only or bool(spec.get("exclude_illiquid", False))) else []
+    reg_data = by_seed[~by_seed["share"].isin(excluded)]
+    reg = regression_analysis(reg_data, float(ex["overdispersion_limit"]),
+                              n_boot=int(ex["knot_bootstrap"]), seed=int(boot["seed"]))
+    reg["excluded_illiquid_shares"] = excluded
+    reg["liquidity_limit"] = float(cfg["calibration"]["max_undefined_mid"])
+    suffix = "_liquid_only" if liquid_only else ""
+    (out / f"phase4_regression_{name}{suffix}.json").write_text(json.dumps(reg, indent=2))
+    return reg
+
+
 def main(argv: Optional[Sequence[str]] = None) -> None:
     parser = argparse.ArgumentParser(description="Phase 4: trend-follower share experiment.")
     parser.add_argument("--config", default=str(DEFAULT_CONFIG_PATH))
@@ -791,10 +835,24 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     parser.add_argument("--seeds", type=int, default=None, help="override experiments.trend_follower_share.n_seeds")
     parser.add_argument("--sweep", choices=["main", "robustness", "all"], default="all",
                         help="run one sweep only (each writes its own files; figures are drawn once both exist)")
+    parser.add_argument("--regression-only", action="store_true",
+                        help="refit the regressions from the saved per-seed CSVs; no simulation")
+    parser.add_argument("--liquid-only", action="store_true",
+                        help="with --regression-only: drop illiquid levels, write *_liquid_only.json")
     args = parser.parse_args(argv)
     cfg = load_config(args.config)
     t0 = time.time()
     names = ("main", "robustness") if args.sweep == "all" else (args.sweep,)
+    if args.regression_only:
+        for name in names:
+            reg = regression_from_saved(cfg, Path(args.results), name, args.liquid_only)
+            fam = reg["family_used"]
+            lin = reg[f"{fam}_linear"]
+            print(f"{name}{' liquid only' if args.liquid_only else ''}: {fam} rate ratio per 10pp "
+                  f"{lin['rate_ratio_per_10pp']:.3f} CI {lin['rate_ratio_per_10pp_ci']}; "
+                  f"acceleration {reg['acceleration']}; excluded {reg['excluded_illiquid_shares']}")
+        print(f"done in {time.time() - t0:.0f}s")
+        return
     sweeps = run_phase4(cfg, Path(args.results), args.workers, args.seeds, sweeps=names)
     cols = ["share", "fundamentalist", "trend_follower", "noise_trader", "crashes_per_1000_days_mean",
             "crashes_per_1000_days_lo", "crashes_per_1000_days_hi", "max_drawdown_mean", "ac_r_1_mean",

@@ -16,8 +16,8 @@ and circuit breaker moved to Phase 5.
 | 1 | Order book, matching engine, cancellation, expiry, trade log, tests | **Done** (2026-11-05, 76 tests) |
 | 2 | Fundamental value, fundamentalist / trend-follower / noise agents, tick and day structure, simulation loop, sample price path | **Done** (2026-11-05, 120 tests pass in total) |
 | 3 | metrics.py, S&P 500 data, method-of-simulated-moments calibration, validation | **Done** (2026-11-05, 151 tests pass in total) |
-| 3b | Half-day noise-quote lifetime, Gate A, tolerant data loader, per-tick order flow; drift diagnostic | **Done** (2026-11-06): part 1 2026-11-05; drift diagnostic (`diagnostics.py`, 3b.4); 600-day runs; recalibration (3b.5). **Phase 4 rerun on the new calibration in progress** |
-| 4 | experiments.py: trend-follower share sweep (main + robustness), count regressions, mechanism, stylised-fact flags, figures | **Done** (2026-11-06, 186 tests pass, 2 skip without the S&P 500 file) |
+| 3b | Half-day noise-quote lifetime, Gate A, tolerant data loader, per-tick order flow; drift diagnostic | **Done** (2026-11-06): part 1 2026-11-05; drift diagnostic (`diagnostics.py`, 3b.4); 600-day runs; recalibration (3b.5) |
+| 4 | experiments.py: trend-follower share sweep (main + robustness), count regressions, mechanism, stylised-fact flags, figures | **Done**; rerun 2026-11-06 on the 3b calibration, 400 seeds x 600 days (DESIGN_LOG 4.10-4.11); results unchanged under the Phase 5 code (breaker off, no loss-averse agents). 249 tests pass in the combined suite |
 | 5 | Loss-averse trend-followers (utility choice) and circuit breaker, each with tests | **Done** (2026-11-06, 246 tests pass, 2 skip without the S&P 500 file; DESIGN_LOG "Phase 5 build" 5.1 to 5.9) |
 | 6 | Headline experiment: loss-averse share 0-50% x breaker off/on, 400 seeds, robustness on threshold, halt length, lambda | **Next.** Needs Gerald's answers to the Phase 5 flags below first |
 | 7 | plots.py, full README, final documentation | Not started |
@@ -125,23 +125,22 @@ before coding):
     halted ticks too; halts stop at the close; a halted agent cancels and
     does nothing else.
 
-## Phase 4 results in one paragraph (5 November run, Phase 3 parameters; superseded when the rerun lands)
+## Phase 4 results in one paragraph (rerun 2026-11-06, calibrated baseline)
 
-Crash frequency rises with the trend-follower share in both sweeps: rate
-ratio per ten percentage points **2.35 (95% CI 2.24-2.45)** in the main
-sweep over all levels, **3.26 (2.99-3.56)** on its liquid levels (0-45%),
-and **2.66 (2.23-3.17)** in the robustness sweep (liquid levels 0-30%),
-all negative binomial. The main curve rises from 0.05 to 4.89 crashes per
-1,000 days at 50% and then falls to 3.27 at 60%. That fall is not a
-benefit: the 50-60% levels are illiquid, their crashes are deeper, their
-maximum drawdown keeps rising, and their crashes bunch at the start of the
-run. Acceleration is detected only on the liquid main levels, with a knot
-somewhere between 5% and 30%, so no threshold should be claimed.
-Trend-followers are net sellers in almost every crash from 15% upward; from
-25% the price falls 5-12 times as far as the fundamental. But the fundamental
-fell in only two-thirds to three-quarters of those crashes, and at 45%+ the
-crashes look like corrections of trend-follower bubbles. No share level matches every S&P 500
-moment; `ac_r_1` fails everywhere. Full write-up: DESIGN_LOG 4.10.
+Crash frequency is flat in the trend-follower share up to about 40% and
+rises steeply above it. Main sweep: 0.04 crashes per 1,000 days from 0% to
+30%, 0.07 at 40%, 0.55 at the 50% baseline, 2.68 and 7.55 at the illiquid
+55% and 60%. Hinge Poisson regression on the liquid main levels (0-50%):
+knot at **40% (seed-bootstrap 95% interval 30-40%)**, rate ratio per 10
+percentage points **1.13 below the knot and 10.7 above it**; the all-levels
+fit agrees (knot 40%, 1.18 and 11.5). The robustness sweep is illiquid
+from 40%, and on its liquid levels (0-30%) shows no effect (0.87, CI
+0.66-1.15). Below 40% crashes are fundamental falls passed straight
+through; from 45% the price falls 2-11 times as far as the fundamental and
+trend-followers are net sellers in 98-100% of crashes. Trend-followers keep
+their wealth over a run (60%: 0.295 to 0.270). The S&P 500 rate (0.77)
+sits between 50% and 55%. No level matches every moment; the 50% baseline
+matches 3 of 7. Full write-up: DESIGN_LOG 4.10.
 
 ## Flags for Gerald
 
@@ -168,11 +167,23 @@ moment; `ac_r_1` fails everywhere. Full write-up: DESIGN_LOG 4.10.
   that way; (b) fix `L_max` from the literature (e.g. 20 days) and
   calibrate the other three; (c) weight the clustering moments more.
   Phase 5 can be built under (a) or (b); Phase 6 needs the choice.
-* **Main-sweep regression: which set of levels is the headline?** 4.7
-  keeps all main levels (so the 50% baseline is in). Now that 50-60% turn
-  out illiquid, the liquid-only fit (rate ratio 3.26, convex) is arguably
-  the cleaner headline, with the all-levels fit (2.35, rises then falls)
-  as the check. Both are saved. Your call; nothing in the config changed.
+* **Main-sweep headline regression (answered by the rerun, your call to
+  confirm).** Recommended headline: the hinge Poisson fit on the liquid
+  main levels 0-50% (`phase4_regression_main_liquid_only.json`): knot 40%
+  (30-40%), rate ratio 1.13 per 10pp below and 10.7 above. Check: the
+  all-levels fit (knot 40%, 1.18 and 11.5). The linear rate ratios (2.10
+  liquid, 6.74 all) should not be the headline, because the curve is not
+  log-linear. Caveat for the text: the knot is where liquidity starts to
+  thin (undefined mid 0.5% at 40%, 1.3% at 50%), and the robustness sweep,
+  illiquid from 40%, cannot separate the two.
+* **Are 50-60% still illiquid?** 50% no (undefined mid 1.3%, the
+  calibrated baseline is liquid); 55% and 60% yes (2.8%, 6.1%). In the
+  robustness sweep 40-60% are illiquid (2.6% to 61%).
+* **Overdispersion rule (DESIGN_LOG 4.11).** The 4.4 rule picks the
+  family from the linear fit's dispersion, which a convex curve inflates
+  (main sweep: 63, while the hinge fit's is 0.93). It now falls back to
+  Poisson when the NB alpha is zero, which settles the inference, but the
+  trigger itself could move to the best-fitting model. Your call.
 * **Non-stationarity within runs: diagnosed and fixed (DESIGN_LOG 3b.4).**
   Long runs drift because trend-followers lose wealth and the price level
   wanders under fixed cash and shares. Fixed by 600-day runs with four
@@ -225,7 +236,7 @@ Phase 4 (`{name}` is `main` or `robustness`):
 | `results/phase4_crashes_{name}.csv` | One row per crash: dates, depth, price and fundamental change, net demand by type |
 | `results/phase4_mechanism_{name}.csv` | Per level: mechanism summary (4.5) |
 | `results/phase4_regression_{name}.json` | Poisson / NB, quadratic, hinge, knot bootstrap, excluded levels |
-| `results/phase4_regression_main_liquid_only.json` | Sensitivity: main sweep on liquid levels 0-45% |
+| `results/phase4_regression_main_liquid_only.json` | Main sweep on its liquid levels (0-50% in the rerun); `--regression-only --liquid-only` |
 | `results/phase4_stylised_facts_{name}.csv` | Per level: gap to the S&P 500 for each moment, within-3-SE flags |
 | `results/phase4_paths_main.csv` | Example price and fundamental paths (seed 0) |
 | `results/phase4_crash_rate_vs_share.png` | Crash rate vs share, both sweeps, illiquid levels hollow |
@@ -264,6 +275,7 @@ pip install -r requirements.txt
 python -m pytest
 python market.py --seed 0 --days 500 --plot output/price_path_seed0.png
 python metrics.py --seeds 5 --out results/table.csv
-python calibration.py --stage all --workers 4    # about an hour on four cores
-python experiments.py --sweep all --workers 2    # Phase 4; resumable, about 3.3 hours on two cores
+python calibration.py --stage all --workers 2    # about 2 h 40 min on two cores (needs data/sp500_daily.csv for the real stage)
+python experiments.py --sweep all --workers 2    # Phase 4; resumable, about 2 hours on two cores
+python experiments.py --sweep main --regression-only --liquid-only   # refit from saved CSVs
 ```

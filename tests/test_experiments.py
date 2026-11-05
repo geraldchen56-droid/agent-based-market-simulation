@@ -409,3 +409,54 @@ def test_run_one_matches_run_simulation(cfg):
     m = out["moments"]
     assert 0.0 <= m["trend_follower_wealth_share_end"] <= 1.0
     assert sum(m[f"{t}_wealth_share_start"] for t in ex.AGENT_TYPES) == pytest.approx(1.0)
+
+
+def test_negative_binomial_fit_survives_no_overdispersion():
+    # Equidispersed (Poisson) counts push alpha towards zero; the bounded
+    # fit must return finite estimates instead of overflowing.
+    rng = np.random.default_rng(0)
+    s = np.repeat(np.linspace(0, 0.6, 7), 200)
+    y = rng.poisson(np.exp(-1 + 3 * s))
+    for model, knot in (("linear", None), ("hinge", 0.3)):
+        out = ex.fit_count_model(s, y, "negative_binomial", model, knot, with_se=False)
+        assert np.isfinite(out["loglik"])
+
+
+def test_regression_uses_poisson_when_nb_alpha_hits_its_bound(monkeypatch):
+    # Overdispersed linear Poisson fit (dispersion > 1.5) whose NB alpha
+    # ends at the lower bound, as in the 2026-11-06 main sweep: inference
+    # must fall back to the Poisson fit, whose interval has width.
+    rng = np.random.default_rng(1)
+    s = np.repeat(np.linspace(0, 0.6, 7), 300)
+    y = rng.poisson(np.exp(-4 + 0.5 * s + 40 * np.maximum(s - 0.4, 0)))
+    df = pd.DataFrame({"share": s, "n_crashes": y, "seed": np.tile(np.arange(300), 7)})
+    real_fit = ex.fit_count_model
+
+    def at_bound(share, counts, family="poisson", model="linear", knot=None, with_se=True):
+        out = real_fit(share, counts, family, model, knot, with_se)
+        if family == "negative_binomial":
+            out["alpha"] = 2e-9
+        return out
+
+    monkeypatch.setattr(ex, "fit_count_model", at_bound)
+    reg = ex.regression_analysis(df, 1.5, n_boot=5, seed=0)
+    assert reg["poisson_linear"]["dispersion"] > 1.5
+    assert reg["family_used"] == "poisson"
+    assert "family_note" in reg
+    lo, hi = reg["poisson_linear"]["rate_ratio_per_10pp_ci"]
+    assert hi > lo
+
+
+def test_regression_from_saved_drops_illiquid_levels(cfg, tmp_path):
+    c = copy.deepcopy(cfg)
+    c["experiments"]["trend_follower_share"]["knot_bootstrap"] = 3
+    rng = np.random.default_rng(2)
+    shares = np.linspace(0, 0.6, 4)
+    by_seed = pd.DataFrame({"share": np.repeat(shares, 30), "seed": np.tile(np.arange(30), 4),
+                            "n_crashes": rng.poisson(np.repeat(1 + 4 * shares, 30))})
+    by_seed.to_csv(tmp_path / "phase4_by_seed_main.csv", index=False)
+    pd.DataFrame({"share": shares, "liquid": [True, True, True, False]}).to_csv(tmp_path / "phase4_main.csv",
+                                                                                index=False)
+    reg = ex.regression_from_saved(c, tmp_path, "main", liquid_only=True)
+    assert reg["excluded_illiquid_shares"] == [0.6]
+    assert (tmp_path / "phase4_regression_main_liquid_only.json").exists()

@@ -1082,8 +1082,9 @@ population mix changes.
 
 ### 4.2 Runs, seeds and common random numbers
 
-* 100 seeds per level, 2,100 days, 100 burn-in (the Phase 3 protocol).
-  Seeds 0-99 are used at every level. Because the number of agents or the
+* 400 seeds per level, 600 days, 100 burn-in (since 2026-11-06, 3b.4;
+  the first run used 100 seeds of 2,100 days). Seeds 0-399 are used at
+  every level. Because the number of agents or the
   mix differs between levels, the random streams diverge after the first
   agent draw, so the pairing is only partial; the between-level
   comparison therefore relies on the seed count rather than on exact
@@ -1107,8 +1108,8 @@ population mix changes.
 ### 4.4 Regression of crash counts on the share
 
 * **Decision.** Poisson regression `log E[count_i] = a + b * share_i` on
-  the per-run crash counts (equal exposure of 2,000 days, so no offset is
-  needed). Effect size: rate ratio per ten percentage points of share,
+  the per-run crash counts (equal exposure of 500 analysed days, so no
+  offset is needed). Effect size: rate ratio per ten percentage points of share,
   `exp(0.1 b)`, with a Wald interval. Pearson dispersion
   (chi-squared / degrees of freedom) is reported; above 1.5 a
   negative-binomial (NB2, `var = mu + alpha mu^2`) regression fitted by
@@ -1207,151 +1208,137 @@ population mix changes.
   unfinished level. Every run is seeded, so a cached level is identical
   to a rerun one (tested).
 
-### 4.10 Results (100 seeds per level, run 2026-11-05/06)
+### 4.10 Results (rerun 2026-11-06: recalibrated baseline, 400 seeds, 600-day runs)
 
-Both sweeps ran to completion: 13 main levels and 7 robustness levels,
-100 seeds each, 2,000 analysed days per run (about 3.3 hours on two
-cores, in two resumed jobs). Files are listed in `PROGRESS.md`.
+Both sweeps reran from an empty cache on the Phase 3b parameters (3b.5:
+`g_f = 1.031`, `g_c = 0.205`, `sigma_n = 0.0125`, `L_max = 1`): 13 main
+and 7 robustness levels, 400 seeds each, 500 analysed days per run
+(about 63 minutes per sweep on two cores). The 5 November run (100 seeds,
+2,100 days, Phase 3 parameters that were never fitted with the half-day
+noise lifetime) is superseded; its write-up is in the git history of this
+file (commit 8e15063).
 
-**Parameters actually used.** The Phase 3 calibrated values (`g_f =
-2.0946`, `g_c = 0.118`, `sigma_n = 0.00633`, `L_max = 45`) with the
-Phase 3b half-day noise-quote lifetime. The Phase 3b recalibration (the
-second half of Phase 3b: re-fit the four parameters under the new
-lifetime) was never run; `results/calibration_result.json` is still the
-Phase 3 fit. So the 50% main level is the Phase 3 parameter set in the
-Phase 3b book, not a calibrated market. See the first flag below.
+**Crash rate against share (15% in 20 days, per 1,000 days, mean over
+seeds; 95% bootstrap CI in `phase4_*.csv`).**
 
-**Crash rate against share (15% in 20 days, per 1,000 days, mean and 95%
-bootstrap CI).**
+| Share (%) | 0 | 10 | 20 | 30 | 35 | 40 | 45 | 50 | 55* | 60* |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Main (replace fundamentalists) | 0.04 | 0.04 | 0.04 | 0.04 | 0.05 | 0.07 | 0.18 | 0.55 | 2.68 | 7.55 |
+| Robustness (replace noise) | 0.07 | 0.04 | 0.05 | 0.05 | | 0.19* | | 1.41* | | 3.48* |
 
-| Share | 0 | 10 | 20 | 25 | 30 | 35 | 40 | 45 | 50* | 55* | 60* |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| Main (replace fundamentalists) | 0.05 | 0.05 | 0.14 | 0.24 | 0.51 | 0.91 | 1.61 | 3.47 | 4.89 | 3.96 | 3.27 |
-| Robustness (replace noise) | 0.05 | 0.28 | 0.64 | | 1.40 | | 5.68* | | 10.74* | | 12.54* |
+`*` illiquid (mean undefined-mid above 2%): main 2.8% and 6.1% at 55%
+and 60%; robustness 2.6%, 17.7% and 61% at 40%, 50% and 60%. **The 50%
+main level (the calibrated baseline) is now liquid** (1.3%). In 5 of the
+400 robustness runs at 60% the book is empty so long that no crash rate
+is defined; the mean is over the other 395. The S&P 500 rate, 0.77, lies
+between the 50% and 55% main levels (0.55 and 2.68) and between 40% and
+50% in the robustness sweep. Mean crash depth rises from 16% to 18% at
+50% and 22% at 60%; mean maximum drawdown over 500 days from 0.23 to 0.25
+and 0.37 (monotone). The 10% threshold gives the same shape (main 1.94 to
+4.87 at 50%), the 20% threshold has almost no crashes below 50%.
 
-`*` illiquid: mean undefined-mid fraction above 2% (main 3.4%, 4.3%,
-5.3% at 50/55/60%; robustness 14%, 36%, 53% at 40/50/60%). Interval
-widths are about +-0.2 at the high levels and +-0.03 at the low ones.
-The S&P 500 rate, 0.77, lies between the 30% and 35% main levels and
-between 20% and 30% in the robustness sweep. The 10% and 20% thresholds
-give the same shape (main 10%: 2.05 to 8.43 at 50%; 20%: 0.00 to 3.50).
+**Wealth (3b.4).** With one-day trend horizons and 600-day runs the
+trend-followers keep their wealth: their share of total wealth moves from
+0.249 after burn-in to 0.242 at the end of the run at 50% and from 0.295
+to 0.270 at 60% (`trend_follower_wealth_share_*` in `phase4_main.csv`).
+Headcount share and wealth share now agree, so the drift of the first run
+no longer confounds the share axis.
 
-**Regressions.**
+**Regressions** (all Poisson; see 4.11 for why the main sweep's
+negative binomial is not used).
 
-* Main, all 13 levels (the specification in 4.7: never trimmed). Poisson
-  dispersion 1.90, so negative binomial (alpha 0.36). Rate ratio per 10
-  percentage points **2.35 (95% CI 2.24 to 2.45)**. The quadratic term is
-  negative (LR 195) and the best hinge is at 50% with a *negative* slope
-  after it (11.4 before, -4.9 after; knot bootstrap 50% in 99.6% of
-  draws). By the rule in 4.4 acceleration is therefore *not* detected:
-  the curve rises and then turns down, it does not steepen.
-* Main, liquid levels only (0-45%; sensitivity check,
-  `results/phase4_regression_main_liquid_only.json`, same code). Negative
-  binomial (Poisson dispersion 2.22). Rate ratio per 10pp **3.26 (2.99
-  to 3.56)**. The quadratic term is positive (convex, LR 10.3,
-  p = 0.001) and the hinge beats the linear model (LR 12.2, nominal p
-  0.0005) with the slope rising from 3.7 to 12.9 at a knot of 15%, so
-  acceleration **is** detected; but the knot is poorly located (bootstrap
-  median 15%, 95% interval 5% to 30%).
-* Robustness, liquid levels only (0-30%; 40-60% excluded under 4.7).
-  Negative binomial (Poisson dispersion 3.15). Rate ratio per 10pp **2.66
-  (2.23 to 3.17)**. Concave rather than convex (quadratic term negative,
-  LR 4.6, p = 0.03; hinge at 10% with the slope falling from 18.3 to
-  8.1): the first 10% of trend-followers raises the rate sixfold (0.05 to
-  0.28), later steps about 2.2 times each. No acceleration.
-* **Reading.** Crash frequency rises with the trend-follower share in
-  both sweeps, by a factor of roughly 2.3 to 3.3 per ten percentage
-  points, and the direction is not in doubt at any specification. Whether
-  it *accelerates* depends on which levels are admitted: yes on the liquid
-  main levels (with a knot that cannot be placed precisely), no once the
-  illiquid levels are included or when noise traders are displaced. The
-  paper should not claim a threshold share.
-
-**Why the main curve turns down after 50%.** Three things happen together
-at 50-60%, and none of them is "trend-followers make crashes rarer":
-
-1. Crashes get deeper and the worst drawdown keeps rising: mean crash
-   depth 26% -> 32%, maximum drawdown 0.54 -> 0.62 (monotone across the
-   whole sweep, `phase4_max_drawdown_vs_share.png`), volatility 0.017 ->
-   0.019. Episodes are shorter (15.5 -> 13.9 days) and the detector merges
-   overlapping windows, so a turbulent stretch counts as fewer, larger
-   crashes.
-2. The levels are illiquid (above).
-3. **The high-share markets are not stationary over the run.** At 60%,
-   450 of the 653 crashes have their peak in the first 500 analysed days
-   and 14 in the last 500 (50%: 416 -> 106). The example path
-   (`phase4_example_paths.png`, 60%, seed 0) swings between 40 and 172
-   in the first 300 days and then tracks the fundamental. The opposite
-   drift appears at moderate shares: main 30% has 9 crashes in the first
-   quarter and 47 in the last, robustness 10% 3 -> 25. The fundamental
-   path is shared across levels by the common seeds (0%: 3, 2, 0, 4), so
-   the drift comes from the agents' state. The likeliest cause is wealth
-   and inventory redistribution under the no-short, no-borrowing budget
-   constraints (agents that run out of cash or shares stop trading in one
-   direction). Not yet checked; see the flags.
+* **Main, liquid levels 0-50%** (`phase4_regression_main_liquid_only.json`,
+  `experiments.py --sweep main --regression-only --liquid-only`). The
+  linear rate ratio per 10 percentage points is 2.10 (95% CI 1.86 to
+  2.36), but the linear model does not describe the curve: a hinge beats
+  it by LR 76.0 (nominal p below 1e-17) and leaves Pearson dispersion
+  1.01. Hinge at **40%** (knot bootstrap median 40%, 95% interval 30% to
+  40%): below the knot the rate ratio per 10pp is 1.13; above it, 10.7.
+  The quadratic term is positive (LR 69.3). **Acceleration is detected.**
+* **Main, all 13 levels** (4.7 specification; `phase4_regression_main.json`).
+  Linear rate ratio 6.74 (6.21 to 7.32) with Pearson dispersion 63, which
+  is the convex curve forced through a straight line rather than
+  overdispersion (the hinge model's dispersion is 0.93). Hinge at 40%
+  (bootstrap 35% to 40%), rate ratio per 10pp 1.18 before and 11.5
+  after, LR 340.6. Same conclusion as the liquid fit.
+* **Robustness, liquid levels 0-30%** (40-60% excluded under 4.7). No
+  effect: rate ratio 0.87 (0.66 to 1.15), no curvature (quadratic LR 0.8,
+  hinge LR 1.1). The robustness sweep turns illiquid at 40%, exactly
+  where the main sweep's knot is, so it cannot test the steep part.
+* **Reading.** Crash frequency is flat in the trend-follower share up to
+  about 40% of the non-noise pool and rises steeply above it: each 10
+  percentage points beyond the knot multiplies the rate by about 11. The
+  first run's reading ("rises 2.3 to 3.3-fold per 10pp; no threshold") is
+  reversed on both counts: there is now a threshold, located to within
+  30-40%, and below it there is no measurable effect. One caution for the
+  paper: the knot sits where liquidity starts to thin (undefined mid
+  0.5% at 40%, 0.8% at 45%, 1.3% at 50%), and the robustness sweep cannot
+  separate the two because it is illiquid from 40%.
 
 **Mechanism (main sweep, `phase4_mechanism_main.csv`).**
 
-* 0-10%: crashes are the fundamental falling. The fundamental fell in
-  every crash, the price fell by about as much (amplification ratio 1.0
-  to 1.1), and fundamentalists were the sellers.
-* 15-20%: transition (amplification ratio 1.7 to 2.4; trend-followers
-  already net sellers in every crash, fundamentalists net buyers in only
-  25-30%).
-* 25-45%: trend-followers amplify. The price falls 5 to 12 times as much
-  as the fundamental (mean log change -0.27 to -0.37 against -0.03 to
-  -0.06), trend-followers are net sellers in 96-100% of crashes and sell
-  from the first three days (-77 to -96 shares per day at 25-35%), and
-  fundamentalists are net buyers in 65-87%. The fundamental fell in only
-  67-77% of these crashes and was flat over the 20 days before the peak
-  (-2% to +1%), so the full "fundamental shock amplified by
-  trend-followers" pattern (fundamental fell, price fell more,
-  trend-followers sold, fundamentalists bought) holds in 38-60% of
-  crashes. The rest begin without a fundamental fall.
-* 45-60%: the order changes. In the first three days fundamentalists are
-  the heavy sellers (-89 to -161 per day) while trend-followers are
-  neutral (45%) or still buying (+34 to +58 at 50-60%); trend-followers
-  turn to selling over the whole window (-119 to -128 per day). Mean
-  mispricing is ten to twelve times its 0% value. These look like bubbles
-  built by trend-followers that fundamentalists start to correct and
-  trend-followers then drive down.
-* Robustness sweep: the same pattern. At 10-30%, amplification ratio
-  11-12, trend-followers net sellers in 99-100% of crashes,
-  fundamentalists net buyers in 27-83%.
-* **Answer to the mechanism question.** Partly yes. Trend-followers turn
-  a fall into a crash many times larger than the fundamental move, and
-  they sell into it from the start; but a fundamental fall starts only
-  about half to three-quarters of those crashes. At high shares the
-  crashes are corrections of bubbles the trend-followers made.
+* 0-40%: crashes are falls in the fundamental passed through. Every
+  crash has a fundamental fall of about the same size (log change -0.17
+  for both price and fundamental; amplification ratio 1.00 to 1.22), and
+  the 6 to 13 crashes per level are largely the same seeds' fundamental
+  shocks. Trend-followers sell in every crash (they follow the fall) but
+  do not deepen it; fundamentalists are net sellers too, and no crash
+  fits the "shock amplified" pattern.
+* 45-60%: trend-followers make crashes. The amplification ratio rises to
+  2.0, 3.2, 5.8 and 10.9; the fundamental's fall inside the crash window
+  shrinks from -0.10 to -0.02 while the price's grows from -0.20 to -0.25;
+  the fundamental fell in 94% of crashes at 45% but only 72% at 60%; trend-
+  followers are net sellers in 98-100%, fundamentalists net buyers in 14%
+  to 41%; the full "fundamental shock amplified by trend-followers"
+  pattern holds in 9% to 29%. Episodes shorten from 18 to 11 days.
+* Robustness: the same transition at 30-40% (amplification 2.2-2.3), then
+  10.6 and 57 at the illiquid 50% and 60%.
 
 **Where the model matches the S&P 500 (4.6; `phase4_stylised_facts_*.csv`).**
-No level in either sweep meets every moment within three standard errors.
-The lag-1 return autocorrelation fails everywhere (gap +3.6 SE at 0%,
-+15.2 at 50%, +19.8 at 60%; the model's `ac_r_1` rises from +0.02 to
-+0.44 with the share). Volatility matches up to 40% (main) and 30%
-(robustness); kurtosis and the lag-1 absolute-return autocorrelation
-match only from 40%; lag-5 clustering only from 50%, lags 10 and 20
-only at 55-60%, which are illiquid. So the moments pull in opposite directions: few
-trend-followers give realistic volatility and return autocorrelation,
-many give realistic fat tails and clustering. Best count of matched
-moments: 3 of 7 at 40% among liquid main levels, 5 at the illiquid
-55-60%.
+No level matches every moment. Volatility matches up to 45% (main);
+`ac_r_1` from 25% to 50%; kurtosis from 45%; `ac_abs_1` from 50%;
+clustering at lags 5-20 nowhere (the calibrated model has none, 3b.5).
+Best: 3 of 7 moments at 45% and at the 50% baseline (50%: kurtosis,
+`ac_r_1`, `ac_abs_1`; volatility +4.1 SE).
 
-**Figures (checked by eye).** `phase4_crash_rate_vs_share.png` and
-`phase4_max_drawdown_vs_share.png` draw illiquid levels as hollow
-markers (added after the run; redrawn from the saved CSVs, no rerun).
-`phase4_example_paths.png` shows seed 0 at 0%, 30% and 60%.
+**Figures (checked by eye).** `phase4_crash_rate_vs_share.png`: flat to
+40%, then steep; illiquid levels hollow. `phase4_max_drawdown_vs_share.png`
+now has no S&P 500 line (a 36-year maximum drawdown is not comparable with
+a 500-day one) and its axis label follows the run length.
 
-**Suggested paper wording.** "Replacing fundamentalists with
-trend-followers raises the frequency of 15% crashes by a factor of 2.3
-(95% CI 2.2 to 2.5) per ten percentage points of the informed pool, and
-by 3.3 (3.0 to 3.6) when the levels at which the order book thins out
-are excluded; the effect is the same in sign and similar in size when
-trend-followers displace noise traders instead (2.7, 2.2 to 3.2). In
-most crashes trend-followers are net sellers from the first day and the
-price falls many times as far as the fundamental value." Any number
-quoted as the calibrated market's needs the Phase 3b recalibration
-first.
+**Suggested paper wording.** "Crash frequency is insensitive to the share
+of trend-followers up to about 40% of the informed traders (rate ratio
+1.13 per ten percentage points) and rises steeply beyond it: a
+piecewise-linear Poisson regression places the break at 40% (seed-bootstrap
+95% interval 30% to 40%), after which each further ten percentage points
+multiplies the crash rate by about 11. Below the break, simulated crashes
+are falls in fundamental value passed through to the price; above it, the
+price falls two to eleven times as far as the fundamental and
+trend-followers are net sellers in almost every crash."
+
+### 4.11 Negative binomial at its boundary (analysis fix, 2026-11-06)
+
+* **Problem.** The rule in 4.4 switches to a negative binomial when the
+  linear Poisson fit's Pearson dispersion exceeds 1.5. In the rerun the
+  main sweep's linear fit has dispersion 63 because the curve is strongly
+  convex, not because counts are overdispersed: the NB2 estimate of
+  `alpha` goes to zero. Two failures followed. (1) `exp(-log alpha)`
+  overflowed and stopped the sweep's analysis (the simulations were
+  already cached); (2) once `log alpha` was bounded, the numerical Hessian
+  at the bound gave zero standard errors and a degenerate interval
+  (6.74 to 6.74).
+* **Fix.** `log alpha` is bounded to [-20, 10] in the NB2 fit; an NB2 fit
+  that ends with `alpha` below 1e-6 is the Poisson model, so inference
+  uses the Poisson fit and the output records why (`family_note`). Tests:
+  `test_negative_binomial_fit_survives_no_overdispersion`,
+  `test_regression_uses_poisson_when_nb_alpha_hits_its_bound`.
+* **Refitting without rerunning.** `experiments.py --regression-only
+  [--liquid-only]` refits the regressions from the saved per-seed CSVs;
+  the liquid-only main fit, previously computed by hand, is now produced
+  by the same code path (`regression_from_saved`, tested).
+* **Alternative not taken.** Choosing the family on the dispersion of the
+  best (hinge) model instead of the linear one would avoid the misleading
+  trigger; it changes the rule in 4.4, which is Gerald's call (PROGRESS).
 
 ---
 
