@@ -1073,6 +1073,152 @@ population mix changes.
   unfinished level. Every run is seeded, so a cached level is identical
   to a rerun one (tested).
 
+### 4.10 Results (100 seeds per level, run 2026-11-05/06)
+
+Both sweeps ran to completion: 13 main levels and 7 robustness levels,
+100 seeds each, 2,000 analysed days per run (about 3.3 hours on two
+cores, in two resumed jobs). Files are listed in `PROGRESS.md`.
+
+**Parameters actually used.** The Phase 3 calibrated values (`g_f =
+2.0946`, `g_c = 0.118`, `sigma_n = 0.00633`, `L_max = 45`) with the
+Phase 3b half-day noise-quote lifetime. The Phase 3b recalibration (the
+second half of Phase 3b: re-fit the four parameters under the new
+lifetime) was never run; `results/calibration_result.json` is still the
+Phase 3 fit. So the 50% main level is the Phase 3 parameter set in the
+Phase 3b book, not a calibrated market. See the first flag below.
+
+**Crash rate against share (15% in 20 days, per 1,000 days, mean and 95%
+bootstrap CI).**
+
+| Share | 0 | 10 | 20 | 25 | 30 | 35 | 40 | 45 | 50* | 55* | 60* |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Main (replace fundamentalists) | 0.05 | 0.05 | 0.14 | 0.24 | 0.51 | 0.91 | 1.61 | 3.47 | 4.89 | 3.96 | 3.27 |
+| Robustness (replace noise) | 0.05 | 0.28 | 0.64 | | 1.40 | | 5.68* | | 10.74* | | 12.54* |
+
+`*` illiquid: mean undefined-mid fraction above 2% (main 3.4%, 4.3%,
+5.3% at 50/55/60%; robustness 14%, 36%, 53% at 40/50/60%). Interval
+widths are about +-0.2 at the high levels and +-0.03 at the low ones.
+The S&P 500 rate, 0.77, lies between the 30% and 35% main levels and
+between 20% and 30% in the robustness sweep. The 10% and 20% thresholds
+give the same shape (main 10%: 2.05 to 8.43 at 50%; 20%: 0.00 to 3.50).
+
+**Regressions.**
+
+* Main, all 13 levels (the specification in 4.7: never trimmed). Poisson
+  dispersion 1.90, so negative binomial (alpha 0.36). Rate ratio per 10
+  percentage points **2.35 (95% CI 2.24 to 2.45)**. The quadratic term is
+  negative (LR 195) and the best hinge is at 50% with a *negative* slope
+  after it (11.4 before, -4.9 after; knot bootstrap 50% in 99.6% of
+  draws). By the rule in 4.4 acceleration is therefore *not* detected:
+  the curve rises and then turns down, it does not steepen.
+* Main, liquid levels only (0-45%; sensitivity check,
+  `results/phase4_regression_main_liquid_only.json`, same code). Negative
+  binomial (Poisson dispersion 2.22). Rate ratio per 10pp **3.26 (2.99
+  to 3.56)**. The quadratic term is positive (convex, LR 10.3,
+  p = 0.001) and the hinge beats the linear model (LR 12.2, nominal p
+  0.0005) with the slope rising from 3.7 to 12.9 at a knot of 15%, so
+  acceleration **is** detected; but the knot is poorly located (bootstrap
+  median 15%, 95% interval 5% to 30%).
+* Robustness, liquid levels only (0-30%; 40-60% excluded under 4.7).
+  Negative binomial (Poisson dispersion 3.15). Rate ratio per 10pp **2.66
+  (2.23 to 3.17)**. Concave rather than convex (quadratic term negative,
+  LR 4.6, p = 0.03; hinge at 10% with the slope falling from 18.3 to
+  8.1): the first 10% of trend-followers raises the rate sixfold (0.05 to
+  0.28), later steps about 2.2 times each. No acceleration.
+* **Reading.** Crash frequency rises with the trend-follower share in
+  both sweeps, by a factor of roughly 2.3 to 3.3 per ten percentage
+  points, and the direction is not in doubt at any specification. Whether
+  it *accelerates* depends on which levels are admitted: yes on the liquid
+  main levels (with a knot that cannot be placed precisely), no once the
+  illiquid levels are included or when noise traders are displaced. The
+  paper should not claim a threshold share.
+
+**Why the main curve turns down after 50%.** Three things happen together
+at 50-60%, and none of them is "trend-followers make crashes rarer":
+
+1. Crashes get deeper and the worst drawdown keeps rising: mean crash
+   depth 26% -> 32%, maximum drawdown 0.54 -> 0.62 (monotone across the
+   whole sweep, `phase4_max_drawdown_vs_share.png`), volatility 0.017 ->
+   0.019. Episodes are shorter (15.5 -> 13.9 days) and the detector merges
+   overlapping windows, so a turbulent stretch counts as fewer, larger
+   crashes.
+2. The levels are illiquid (above).
+3. **The high-share markets are not stationary over the run.** At 60%,
+   450 of the 653 crashes have their peak in the first 500 analysed days
+   and 14 in the last 500 (50%: 416 -> 106). The example path
+   (`phase4_example_paths.png`, 60%, seed 0) swings between 40 and 172
+   in the first 300 days and then tracks the fundamental. The opposite
+   drift appears at moderate shares: main 30% has 9 crashes in the first
+   quarter and 47 in the last, robustness 10% 3 -> 25. The fundamental
+   path is shared across levels by the common seeds (0%: 3, 2, 0, 4), so
+   the drift comes from the agents' state. The likeliest cause is wealth
+   and inventory redistribution under the no-short, no-borrowing budget
+   constraints (agents that run out of cash or shares stop trading in one
+   direction). Not yet checked; see the flags.
+
+**Mechanism (main sweep, `phase4_mechanism_main.csv`).**
+
+* 0-10%: crashes are the fundamental falling. The fundamental fell in
+  every crash, the price fell by about as much (amplification ratio 1.0
+  to 1.1), and fundamentalists were the sellers.
+* 15-20%: transition (amplification ratio 1.7 to 2.4; trend-followers
+  already net sellers in every crash, fundamentalists net buyers in only
+  25-30%).
+* 25-45%: trend-followers amplify. The price falls 5 to 12 times as much
+  as the fundamental (mean log change -0.27 to -0.37 against -0.03 to
+  -0.06), trend-followers are net sellers in 96-100% of crashes and sell
+  from the first three days (-77 to -96 shares per day at 25-35%), and
+  fundamentalists are net buyers in 65-87%. The fundamental fell in only
+  67-77% of these crashes and was flat over the 20 days before the peak
+  (-2% to +1%), so the full "fundamental shock amplified by
+  trend-followers" pattern (fundamental fell, price fell more,
+  trend-followers sold, fundamentalists bought) holds in 38-60% of
+  crashes. The rest begin without a fundamental fall.
+* 45-60%: the order changes. In the first three days fundamentalists are
+  the heavy sellers (-89 to -161 per day) while trend-followers are
+  neutral (45%) or still buying (+34 to +58 at 50-60%); trend-followers
+  turn to selling over the whole window (-119 to -128 per day). Mean
+  mispricing is ten to twelve times its 0% value. These look like bubbles
+  built by trend-followers that fundamentalists start to correct and
+  trend-followers then drive down.
+* Robustness sweep: the same pattern. At 10-30%, amplification ratio
+  11-12, trend-followers net sellers in 99-100% of crashes,
+  fundamentalists net buyers in 27-83%.
+* **Answer to the mechanism question.** Partly yes. Trend-followers turn
+  a fall into a crash many times larger than the fundamental move, and
+  they sell into it from the start; but a fundamental fall starts only
+  about half to three-quarters of those crashes. At high shares the
+  crashes are corrections of bubbles the trend-followers made.
+
+**Where the model matches the S&P 500 (4.6; `phase4_stylised_facts_*.csv`).**
+No level in either sweep meets every moment within three standard errors.
+The lag-1 return autocorrelation fails everywhere (gap +3.6 SE at 0%,
++15.2 at 50%, +19.8 at 60%; the model's `ac_r_1` rises from +0.02 to
++0.44 with the share). Volatility matches up to 40% (main) and 30%
+(robustness); kurtosis and the lag-1 absolute-return autocorrelation
+match only from 40%; lag-5 clustering only from 50%, lags 10 and 20
+only at 55-60%, which are illiquid. So the moments pull in opposite directions: few
+trend-followers give realistic volatility and return autocorrelation,
+many give realistic fat tails and clustering. Best count of matched
+moments: 3 of 7 at 40% among liquid main levels, 5 at the illiquid
+55-60%.
+
+**Figures (checked by eye).** `phase4_crash_rate_vs_share.png` and
+`phase4_max_drawdown_vs_share.png` draw illiquid levels as hollow
+markers (added after the run; redrawn from the saved CSVs, no rerun).
+`phase4_example_paths.png` shows seed 0 at 0%, 30% and 60%.
+
+**Suggested paper wording.** "Replacing fundamentalists with
+trend-followers raises the frequency of 15% crashes by a factor of 2.3
+(95% CI 2.2 to 2.5) per ten percentage points of the informed pool, and
+by 3.3 (3.0 to 3.6) when the levels at which the order book thins out
+are excluded; the effect is the same in sign and similar in size when
+trend-followers displace noise traders instead (2.7, 2.2 to 3.2). In
+most crashes trend-followers are net sellers from the first day and the
+price falls many times as far as the fundamental value." Any number
+quoted as the calibrated market's needs the Phase 3b recalibration
+first.
+
 ---
 
 ## Phase 5 specification (approved 2026-11-05, NOT yet built): loss-averse trend-followers and circuit breaker

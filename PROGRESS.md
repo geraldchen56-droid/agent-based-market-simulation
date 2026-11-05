@@ -7,14 +7,20 @@ the full build specification is the project brief Gerald supplies.
 
 ## Phase status
 
+The phases were renumbered on 2026-11-05 (DESIGN_LOG, Phase 4 intro):
+the trend-follower share sweep became Phase 4 and the loss-averse agents
+and circuit breaker moved to Phase 5.
+
 | Phase | Content | Status |
 |-------|---------|--------|
 | 1 | Order book, matching engine, cancellation, expiry, trade log, tests | **Done** (2026-11-05, 76 tests) |
 | 2 | Fundamental value, fundamentalist / trend-follower / noise agents, tick and day structure, simulation loop, sample price path | **Done** (2026-11-05, 120 tests pass in total) |
 | 3 | metrics.py, S&P 500 data, method-of-simulated-moments calibration, validation | **Done** (2026-11-05, 151 tests pass in total) |
-| 4 | Loss-averse trend-followers, circuit breaker, each with tests | Next |
-| 5 | experiments.py: headline loss-averse-share x circuit-breaker sweep, supporting trend-follower-share sweep, robustness, CIs and tests | Not started |
-| 6 | plots.py, full README, final documentation | Not started |
+| 3b | Half-day noise-quote lifetime, Gate A, tolerant data loader, per-tick order flow | **Part 1 done** (2026-11-05). **Recalibration under the new lifetime not run** (see flags) |
+| 4 | experiments.py: trend-follower share sweep (main + robustness), count regressions, mechanism, stylised-fact flags, figures | **Done** (2026-11-06, 186 tests pass, 2 skip without the S&P 500 file) |
+| 5 | Loss-averse trend-followers (utility choice) and circuit breaker, each with tests | **Next.** Specification and all open items approved (DESIGN_LOG "Phase 5 specification", P.0) |
+| 6 | Headline experiment: loss-averse share 0-50% x breaker off/on, 100+ seeds, robustness on threshold, halt length, lambda | Not started |
+| 7 | plots.py, full README, final documentation | Not started |
 
 ## Decisions already made (do not re-open without Gerald)
 
@@ -38,137 +44,159 @@ Phase 2 (approved 2026-11-05, DESIGN_LOG 2.1 to 2.12):
 7. Limit orders live one day; an agent cancels its resting order before
    submitting a new one (at most one order per agent).
 8. Positions tracked as cash, shares and volume-weighted average cost of
-   the current holding (reset when flat); this is Phase 4's reference
-   point.
+   the current holding (reset when flat); this is the loss-averse agents'
+   reference point.
 
 Also fixed in Phase 2: fundamental is a Gaussian random walk in logs
 stepped every tick with daily variance `daily_volatility^2`; the common
 Chiarella-Iori order rule (expected price shaded by `k ~ U(0, k_max)`);
-baseline population 50 / 50 / 100 with the gains in `config.yaml`, chosen so
-the mid-price is undefined on well under 1% of ticks.
+baseline population 50 / 50 / 100.
 
 Phase 3 (approved 2026-11-05, DESIGN_LOG "Phase 3 decisions" and 3.1 to
 3.9):
 
 0. Per-agent trend windows `L_i ~ U{1, ..., L_max}` days, drawn once at
-   initialisation; `L_max` (`agents.trend_follower.max_window_days`) is a
-   calibration parameter.
-1. Runs of 2,100 days; first 100 discarded, 2,000 analysed. Appendix check
-   at burn-ins 50 and 250.
+   initialisation; `L_max` is a calibration parameter.
+1. Runs of 2,100 days; first 100 discarded, 2,000 analysed.
 2. Crash: peak-to-trough drawdown of at least 15% within any 20-day
    window, overlapping windows merged; robustness at 10% and 20%; maximum
    drawdown over all 2,000 analysed days.
 3. Real data: S&P 500 daily closes 1990-01-02 to 2025-12-31,
-   `data/sp500_daily.csv`, columns `Date`, `Adj Close`.
+   `data/sp500_daily.csv` (not tracked; Gerald replaces it with his own
+   Yahoo Finance `^GSPC` download).
 4. Calibration by the method of simulated moments: identity-weighted sum of
    squared moment gaps standardised by block-bootstrap standard errors of
    the real moments; grid then Nelder-Mead; 20 seeds per evaluation with
-   common random numbers; a penalty when the undefined-mid share exceeds
+   common random numbers; penalty when the undefined-mid share exceeds
    2%. Targets: volatility, excess kurtosis, `ac_r_1`, `ac_abs` at lags 1,
    5, 10, 20. Free: `g_f`, `g_c`, `sigma_n`, `L_max`. Held out: Hill tail
    index, `ac_abs` decay to lag 50.
 5. Endowed shares have cost basis `f_0` (`agents.endowment_cost_basis`).
-6. Experiments (revised 2026-11-05; Gerald delegated the choice, see
-   below). Both sweeps run in Phase 5, after Phase 4 builds the agents and
-   the breaker.
-   * **Headline (answers the research question):** share of loss-averse
-     trend-followers 0% to 50% in 10% steps, circuit breaker off and on,
-     at least 100 seeds per configuration, calibrated parameters.
-     Robustness on breaker threshold, halt length and lambda.
-   * **Supporting (shows the baseline crash mechanism):** trend-follower
-     share 0% to 40% in 10% steps (coarsened from 5%), 200 agents,
-     fundamentalist to noise ratio 1:2, 50 seeds per step.
-   * Outcomes for both: crashes per 1,000 days, mean and maximum drawdown,
-     excess kurtosis, volatility clustering; means, 95% CIs, significance
-     tests.
-   * Why: the original approval made the trend-follower sweep the headline,
-     but the paper's research question is about loss aversion and the
-     circuit breaker, so that sweep is kept as the mechanism check rather
-     than the main result.
 
-## Calibration outcome (Phase 3)
+Phase 3b (2026-11-05, DESIGN_LOG 3b.1 to 3b.3): noise-trader quotes live
+50 ticks (half a day); other types keep one day. Gate A passed
+(`ac_r_1 = +0.014` with no trend-followers).
 
-Calibrated values (written into `config.yaml` by `calibration.py --stage
-apply`): `g_f = 2.095`, `g_c = 0.118`, `sigma_n = 0.00633`, `L_max = 45`
-days. Grid best `J = 344` at (2, 0.2, 0.005, 40); Nelder-Mead reached
-`J = 287` after 80 evaluations (the cap; the last ten evaluations were all
-within 4% of the best, so the surface is flat there). No penalty is active:
-the undefined-mid share is 1.2% of ticks.
+Phase 4 (2026-11-05, DESIGN_LOG 4.1 to 4.9): share = trend-followers as a
+fraction of the 100 non-noise agents; main sweep replaces fundamentalists
+(0-60% in 5% steps, 100 noise traders), robustness replaces noise traders
+(0-60% in 10% steps, 50 fundamentalists); 100 seeds; Poisson regression,
+negative binomial above dispersion 1.5; quadratic and hinge tests with a
+knot bootstrap; "acceleration" claimed only if the hinge wins and the
+slope rises. Illiquid levels (mean undefined mid above 2%) are run and
+flagged; excluded from the robustness regression only (Gerald, 4.7).
 
-Fit at the calibrated baseline, 20 seeds (`results/moments_comparison.csv`;
-gap = (model - real) / bootstrap standard error of the real moment):
+Phase 5 (approved 2026-11-05, DESIGN_LOG P.0 to P.4):
 
-| Moment | S&P 500 | Model (mean, sd over seeds) | Gap |
-|--------|---------|------------------------------|-----|
-| Volatility | 0.0114 | 0.0134 (0.0010) | +2.9 |
-| Excess kurtosis | 10.9 | 8.3 (1.6) | -0.9 |
-| `ac_r_1` | -0.08 | +0.32 (0.04) | **+15.0** |
-| `ac_abs_1` | 0.28 | 0.29 (0.07) | +0.2 |
-| `ac_abs_5` | 0.33 | 0.15 (0.04) | -3.8 |
-| `ac_abs_10` | 0.28 | 0.13 (0.05) | -4.5 |
-| `ac_abs_20` | 0.22 | 0.08 (0.06) | -4.9 |
-| Hill tail index (held out) | 2.92 | 2.64 (0.27) | -0.9 |
-| `ac_abs_30/40/50` (held out) | 0.17 / 0.16 / 0.14 | 0.03 / 0.02 / 0.00 | about -7 |
+1. Loss aversion enters by **utility choice**: buy / hold / sell chosen by
+   comparing the prospect-theory value of the outcome of each action,
+   with the trend signal as the expected next-day return (`lambda = 2.25`,
+   `alpha = beta = 0.88`; reference point = average cost of the holding).
+   The exact form is written up at the start of the build and **shown to
+   Gerald before any code**.
+2. Treatment share is a share of the trend-follower group
+   (0, 10, ..., 50%), converted at random once per run.
+3. Circuit breaker on the NYSE pattern: 7% / 13% / 20% below the prior
+   close; Levels 1-2 halt 4 ticks and not in the last 9 ticks; Level 3
+   halts to the end of the day; each level once per day.
+4. During a halt agents may cancel but not submit; expiry keeps running.
+5. Trigger: the mid-price after every tick; no test when it is undefined.
 
-Reading: volatility, kurtosis, the lag-1 clustering and the held-out tail
-index are matched within one to three standard errors. Two facts are not:
-the lag-1 return autocorrelation stays at +0.32 (slow price discovery,
-DESIGN_LOG 3.1 and 3.10), and volatility clustering decays far too fast
-(gone by lag 30 where the S&P 500 is still at 0.17). Crash statistics
-(descriptive, not targeted): 3.6 crashes per 1,000 days at the 15%
-threshold against 0.77 in the S&P 500, with similar mean severity (24% vs
-22%) and maximum drawdown (50% vs 57%). The model is therefore a market
-that crashes about five times too often, which should be stated when the
-Phase 4 treatment effects are reported.
+## Phase 4 results in one paragraph
 
-Burn-in check (`results/burn_in_check.csv`): with burn-ins of 50, 100 and
-250 days every target moment moves by less than 0.01 in autocorrelation
-units, kurtosis by 0.2, volatility by 0.0002; the conclusion does not
-depend on the burn-in.
+Crash frequency rises with the trend-follower share in both sweeps: rate
+ratio per ten percentage points **2.35 (95% CI 2.24-2.45)** in the main
+sweep over all levels, **3.26 (2.99-3.56)** on its liquid levels (0-45%),
+and **2.66 (2.23-3.17)** in the robustness sweep (liquid levels 0-30%),
+all negative binomial. The main curve rises from 0.05 to 4.89 crashes per
+1,000 days at 50% and then falls to 3.27 at 60%. That fall is not a
+benefit: the 50-60% levels are illiquid, their crashes are deeper, their
+maximum drawdown keeps rising, and their crashes bunch at the start of the
+run. Acceleration is detected only on the liquid main levels, with a knot
+somewhere between 5% and 30%, so no threshold should be claimed.
+Trend-followers are net sellers in almost every crash from 15% upward; from
+25% the price falls 5-12 times as far as the fundamental. But the fundamental
+fell in only two-thirds to three-quarters of those crashes, and at 45%+ the
+crashes look like corrections of trend-follower bubbles. No share level matches every S&P 500
+moment; `ac_r_1` fails everywhere. Full write-up: DESIGN_LOG 4.10.
 
-## Flags for Gerald from Phase 3
+## Flags for Gerald
 
-* **The pre-calibration gate `|ac_r_1| < 0.05` was not met by the window
-  fix.** With `L_max = 20` at the Phase 2 placeholders the lag-1
-  autocorrelation is +0.41, and it is +0.38 with no trend-followers at all
-  (`results/ac1_diagnostic.csv`). The cause is slow price discovery
-  (DESIGN_LOG 3.1), not the momentum window; the autocorrelation falls
-  with a larger fundamentalist gain or a smaller fundamental volatility.
-  The calibration targets this moment with `g_f` free, so the gate was
-  handed to the calibration rather than stopping the phase.
-* **Two stylised facts remain unmatched after calibration**: `ac_r_1 =
-  +0.32` (real -0.08) and the decay of volatility clustering (model gone
-  by lag 30, real still 0.17 at lag 30). The levers not in the free set
-  are `fundamental.daily_volatility` (the persistent component the market
-  impounds slowly; halving it takes `ac_r_1` from +0.38 to +0.11 in the
-  no-trend-follower diagnostic) and `order_lifetime_days` (stale quotes). Options for Gerald:
-  (a) accept and state as a limitation, (b) add `daily_volatility` as a
-  fifth free parameter and recalibrate (about an hour), (c) both. The
-  Phase 4 treatment comparisons are within-model, so (a) is defensible.
-* The model crashes about five times as often as the S&P 500 at the 15%
-  definition (3.6 vs 0.77 per 1,000 days); severity is comparable.
-* The undefined-mid penalty in the objective (DESIGN_LOG 3.7) is a Phase 3
-  addition not in the approved list; it enforces the Phase 1 liquidity
-  condition during the search. Remove `calibration.penalty_scale` to drop it.
-* The S&P 500 file was obtained from a public mirror of the Yahoo Finance
-  `^GSPC` history and cross-checked (data/README.md). Replace it with your
-  own download if the paper needs a citable source; the loader and config
-  need no change.
+* **The Phase 3b recalibration was never run.** Phase 4 used the Phase 3
+  parameters (`g_f = 2.0946`, `g_c = 0.118`, `sigma_n = 0.00633`,
+  `L_max = 45`) with the new half-day noise-quote lifetime, a combination
+  that was never fitted. Consequences: the 50% "baseline" level has the
+  mid undefined on 3.4% of ticks (limit 2%) and `ac_r_1 = +0.32`, the
+  same as before the fix. The between-level comparisons are valid
+  within the model, but no Phase 4 number can be called "the calibrated
+  market". Options: (a) run the recalibration (`calibration.py --stage
+  all`, about an hour on four cores) and then rerun Phase 4 (about 3.3
+  hours on two cores); (b) run the recalibration before Phase 6 only and
+  keep Phase 4 as is with the caveat; (c) keep the Phase 3 values and
+  state it. Phase 5 can be built under any of these (it adds agents and
+  the breaker, not parameters), but Phase 6 needs the choice made.
+* **Main-sweep regression: which set of levels is the headline?** 4.7
+  keeps all main levels (so the 50% baseline is in). Now that 50-60% turn
+  out illiquid, the liquid-only fit (rate ratio 3.26, convex) is arguably
+  the cleaner headline, with the all-levels fit (2.35, rises then falls)
+  as the check. Both are saved. Your call; nothing in the config changed.
+* **Non-stationarity within runs.** At 50-60% the crashes bunch in the
+  first 500 analysed days (60%: 450 of 653), and at moderate shares they
+  increase through the run (main 30%: 9 in the first quarter, 47 in the
+  last). The fundamental path is common across levels, so the drift comes
+  from the agents' state; the likeliest cause is cash and share
+  inventories hitting the no-short, no-borrowing limits. A diagnostic
+  (wealth and inventory by type over time, a few seeds) would take about
+  half an hour and would tell you whether to lengthen the burn-in or the
+  runs, or to report crash counts per quarter. Recommended before Phase 6,
+  because the breaker and loss aversion would inherit the same drift.
+* No level matches the S&P 500 on every moment (4.10): few
+  trend-followers give realistic volatility and return autocorrelation,
+  many give realistic fat tails and clustering.
+* Still open from Phase 3: volatility clustering decays far too fast
+  (gone by lag 30, real 0.17); the model crashes more often than the S&P
+  500 at the old baseline (3.6 vs 0.77 per 1,000 days; in Phase 4 the
+  real rate sits between the 30% and 35% levels).
+* The undefined-mid penalty in the calibration objective (DESIGN_LOG 3.7)
+  is a Phase 3 addition not in the approved list.
+* The S&P 500 file came from a public mirror; replace it with your own
+  download if the paper needs a citable source (`data/README.md`).
 
-## Phase 3 result files
+## Calibration outcome (Phase 3; still the values in `config.yaml`)
+
+`g_f = 2.095`, `g_c = 0.118`, `sigma_n = 0.00633`, `L_max = 45` days;
+Nelder-Mead `J = 287` after 80 evaluations; undefined mid 1.2% under the
+Phase 3 one-day noise lifetime. Fit at that baseline (Phase 3 book, 20
+seeds; `results/moments_comparison.csv`): volatility +2.9 SE, kurtosis
+-0.9, `ac_r_1` +15.0, `ac_abs_1` +0.2, `ac_abs_5/10/20` -3.8 / -4.5 /
+-4.9, Hill index (held out) -0.9.
+
+## Result files
+
+Phase 3: `real_moments.csv/.json`, `calibration_grid.csv`,
+`calibration_nelder_mead.csv`, `calibration_result.json`,
+`baseline_moments_by_seed.csv`, `moments_comparison.csv`,
+`burn_in_check.csv`, `validation_abs_acf.csv/.png`,
+`five_seed_window_fix.csv`, `ac1_diagnostic.csv`; Phase 3b:
+`gate_a_noise_lifetime.csv`.
+
+Phase 4 (`{name}` is `main` or `robustness`):
 
 | File | Content |
 |------|---------|
-| `results/five_seed_window_fix.csv` | Five-seed table at the Phase 2 placeholders with `L_max = 20` (the "fix first" check) |
-| `results/ac1_diagnostic.csv` | Where the return autocorrelation comes from |
-| `results/real_moments.csv`, `.json` | S&P 500 target and validation moments with bootstrap standard errors |
-| `results/calibration_grid.csv` | Every grid point: parameters, simulated moments, gaps, objective |
-| `results/calibration_nelder_mead.csv` | Every Nelder-Mead evaluation |
-| `results/calibration_result.json` | Best grid point, best refined point, final parameters |
-| `results/baseline_moments_by_seed.csv` | 20 seeds at the calibrated baseline, all statistics |
-| `results/moments_comparison.csv` | Real vs model, targets and held-out moments, crash statistics |
-| `results/burn_in_check.csv` | Key moments at burn-ins 50 / 100 / 250 |
-| `results/validation_abs_acf.csv`, `.png` | Absolute-return autocorrelation to lag 50, real vs model |
+| `results/phase4_by_seed_{name}.csv` | One row per run: all outcomes and counts |
+| `results/phase4_{name}.csv` | Per level: mean, sd, 95% bootstrap CI of every outcome; `liquid` flag |
+| `results/phase4_crashes_{name}.csv` | One row per crash: dates, depth, price and fundamental change, net demand by type |
+| `results/phase4_mechanism_{name}.csv` | Per level: mechanism summary (4.5) |
+| `results/phase4_regression_{name}.json` | Poisson / NB, quadratic, hinge, knot bootstrap, excluded levels |
+| `results/phase4_regression_main_liquid_only.json` | Sensitivity: main sweep on liquid levels 0-45% |
+| `results/phase4_stylised_facts_{name}.csv` | Per level: gap to the S&P 500 for each moment, within-3-SE flags |
+| `results/phase4_paths_main.csv` | Example price and fundamental paths (seed 0) |
+| `results/phase4_crash_rate_vs_share.png` | Crash rate vs share, both sweeps, illiquid levels hollow |
+| `results/phase4_max_drawdown_vs_share.png` | Maximum drawdown vs share |
+| `results/phase4_example_paths.png` | Seed 0 at 0%, 30%, 60% |
+
+`results/cache_phase4/` holds per-level run caches (not committed).
 
 ## Extensions (not to be built unless Gerald asks)
 
@@ -176,16 +204,19 @@ depend on the burn-in.
   calibration (both act on the return autocorrelation).
 * Optimal-weighting MSM with the full bootstrap covariance.
 * A capped short position as a robustness check on the no-short-selling
-  rule (DESIGN_LOG, Phase 2 approvals, item 3).
+  rule (DESIGN_LOG, Phase 2 approvals, item 3); relevant to the
+  non-stationarity flag.
 * Random order sizes.
 * Market orders as an explicit agent choice.
 * Burn-in handled inside `market.py` rather than in the metrics.
+* Crash counts without merging overlapping windows, or crash-days as the
+  outcome, as a check on the fall in counts at high shares.
 
 ## Working rules carried forward
 
 * Commits are authored `Gerald Chen <geraldchen55@gmail.com>` with no
   co-author or session trailers, using a per-command override, never global
-  Git config. Push to `main`.
+  Git config. Push to `main` and check the remote head matches.
 * Complete one phase, run tests, show real output, update DESIGN_LOG.md
   and this file, then stop for approval.
 * Only NumPy, pandas, SciPy, Matplotlib, PyYAML and pytest may be used.
@@ -197,5 +228,6 @@ pip install -r requirements.txt
 python -m pytest
 python market.py --seed 0 --days 500 --plot output/price_path_seed0.png
 python metrics.py --seeds 5 --out results/table.csv
-python calibration.py --stage all --workers 4   # about an hour on four cores
+python calibration.py --stage all --workers 4    # about an hour on four cores
+python experiments.py --sweep all --workers 2    # Phase 4; resumable, about 3.3 hours on two cores
 ```

@@ -1,0 +1,145 @@
+{
+  "poisson_linear": {
+    "family": "poisson",
+    "model": "linear",
+    "knot": null,
+    "loglik": -625.5524536899761,
+    "n": 400,
+    "dispersion": 3.145901278989372,
+    "alpha": 0.0,
+    "converged": true,
+    "coef": {
+      "intercept": -1.6802911146804562,
+      "share": 9.147379932721456
+    },
+    "se": {
+      "intercept": 0.1436904479048459,
+      "share": 0.5583983043558374
+    },
+    "rate_ratio_per_10pp": 2.4961211656821862,
+    "rate_ratio_per_10pp_ci": [
+      2.237349543144128,
+      2.7848222879875797
+    ],
+    "share_z": 16.38146079844168,
+    "share_p": 2.594367306174255e-60
+  },
+  "negative_binomial_linear": {
+    "family": "negative_binomial",
+    "model": "linear",
+    "knot": null,
+    "loglik": -506.0258817542049,
+    "n": 400,
+    "dispersion": 1.3695035123716692,
+    "alpha": 1.5829388680707468,
+    "converged": true,
+    "coef": {
+      "intercept": -1.8073702846410646,
+      "share": 9.78179589459473
+    },
+    "se": {
+      "intercept": 0.19749893638113336,
+      "share": 0.8999662870195309
+    },
+    "rate_ratio_per_10pp": 2.659610249887591,
+    "rate_ratio_per_10pp_ci": [
+      2.229519735884992,
+      3.1726683408341065
+    ],
+    "share_z": 10.869069248126678,
+    "share_p": 1.618434339603134e-27
+  },
+  "family_used": "negative_binomial",
+  "quadratic": {
+    "family": "negative_binomial",
+    "model": "quadratic",
+    "knot": null,
+    "loglik": -503.7396788951332,
+    "n": 400,
+    "dispersion": 1.2807730733798468,
+    "alpha": 1.557686203238354,
+    "converged": true,
+    "coef": {
+      "intercept": -2.2449969306059465,
+      "share": 17.207553649789393,
+      "share_sq": -21.302334839082256
+    },
+    "se": {
+      "intercept": 0.3053316321030431,
+      "share": 3.7394660261206125,
+      "share_sq": 10.203923938850885
+    },
+    "rate_ratio_per_10pp": 5.588748415102741,
+    "rate_ratio_per_10pp_ci": [
+      2.6853740355375986,
+      11.631194922557778
+    ],
+    "share_z": 4.601607162518016,
+    "share_p": 4.1924336181417455e-06
+  },
+  "hinge": {
+    "family": "negative_binomial",
+    "model": "hinge",
+    "knot": 0.1,
+    "loglik": -503.1389134434387,
+    "n": 400,
+    "dispersion": 1.258273271760712,
+    "alpha": 1.5473914638073742,
+    "converged": true,
+    "coef": {
+      "intercept": -2.4151545542792943,
+      "share": 18.34339576675202,
+      "hinge": -10.268361325212414
+    },
+    "se": {
+      "intercept": 0.3567537936994471,
+      "share": 3.9128960579524863,
+      "hinge": 4.429512441617142
+    },
+    "rate_ratio_per_10pp": 6.260997870709574,
+    "rate_ratio_per_10pp_ci": [
+      2.907844105267187,
+      13.480810152794604
+    ],
+    "share_z": 4.687933309516693,
+    "share_p": 2.759779171052499e-06,
+    "slope_before_knot": 18.34339576675202,
+    "slope_after_knot": 8.075034441539607
+  },
+  "hinge_by_knot": {
+    "0.1": -503.1389134434387,
+    "0.2": -504.8213183302647
+  },
+  "lr_quadratic": {
+    "statistic": 4.572405718143386,
+    "p_chi2_1": 0.032490907559093875
+  },
+  "lr_hinge": {
+    "statistic": 5.773936621532357,
+    "p_chi2_1_nominal": 0.016265558720469763,
+    "note": "knot searched over interior levels; nominal p-value is anti-conservative"
+  },
+  "hinge_knot_bootstrap": {
+    "median": 0.1,
+    "ci95": [
+      0.1,
+      0.2
+    ],
+    "distribution": {
+      "0.1": 0.786,
+      "0.2": 0.214
+    }
+  },
+  "acceleration": {
+    "detected": false,
+    "knot": null,
+    "slope_before": 18.34339576675202,
+    "slope_after": 8.075034441539607
+  },
+  "excluded_illiquid_shares": [
+    0.4,
+    0.5,
+    0.6
+  ],
+  "liquidity_limit": 0.02
+}

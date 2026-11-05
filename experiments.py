@@ -600,6 +600,12 @@ def plot_rate_vs_share(main: pd.DataFrame, robust: pd.DataFrame, real_rate: floa
         ax.fill_between(x, df[f"{key}_lo"], df[f"{key}_hi"], color=COLOURS[name], alpha=0.2, lw=0,
                         label="95% bootstrap CI")
         ax.plot(x, df[f"{key}_mean"], color=COLOURS[name], lw=2, marker="o", ms=4, label="Model mean over seeds")
+        if "liquid" in df.columns:
+            # Illiquid levels (DESIGN_LOG 4.7) are drawn as hollow markers.
+            bad = ~df["liquid"].astype(bool)
+            if bad.any():
+                ax.plot(x[bad], df.loc[bad, f"{key}_mean"], ls="none", marker="o", ms=7, mfc="white",
+                        mec=COLOURS[name], mew=1.5, label="Mid undefined on > 2% of ticks")
         if np.isfinite(real_rate):
             ax.axhline(real_rate, color=COLOURS["real"], lw=1, ls="--", label="S&P 500, 1990-2025")
         ax.set_xlabel("Trend-follower share of the non-noise pool (%)")
