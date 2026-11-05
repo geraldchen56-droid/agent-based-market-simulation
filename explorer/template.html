@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ABM Phase 3 Explorer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f4f1e8; --panel:#fbf9f3; --ink:#1f2418; --muted:#6b6f5c; --line:#d9d4c3;
+  --olive:#5a6b2e; --olive-soft:#e3e7d3; --gold:#b8892b; --gold-soft:#f3e7c9;
+  --red:#a8432f; --green:#3f7a4a; --price:#2d3a14; --fund:#b8892b;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#15170f; --panel:#1d2016; --ink:#ecebe2; --muted:#9a9c88; --line:#33372a;
+  --olive:#a3b86a; --olive-soft:#2a3119; --gold:#d9ad4f; --gold-soft:#3a2f17;
+  --red:#e07a63; --green:#7fbf88; --price:#c9d99b; --fund:#d9ad4f;}}
+:root[data-theme="dark"]{
+  --bg:#15170f; --panel:#1d2016; --ink:#ecebe2; --muted:#9a9c88; --line:#33372a;
+  --olive:#a3b86a; --olive-soft:#2a3119; --gold:#d9ad4f; --gold-soft:#3a2f17;
+  --red:#e07a63; --green:#7fbf88; --price:#c9d99b; --fund:#d9ad4f;}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "IBM Plex Sans",system-ui,sans-serif}
+.wrap{max-width:1120px;margin:0 auto;padding:32px 16px 64px}
+header{border-bottom:1px solid var(--line);padding-bottom:20px;margin-bottom:24px}
+.kicker{font:500 12px "IBM Plex Mono",monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--gold)}
+h1{font:700 clamp(28px,5vw,44px)/1.1 Fraunces,serif;margin:8px 0 10px}
+h2{font:600 20px Fraunces,serif;margin:0 0 4px}
+.sub{color:var(--muted);max-width:760px;margin:0}
+.grid{display:grid;grid-template-columns:300px 1fr;gap:20px}
+@media (max-width:860px){.grid{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px}
+.card + .card{margin-top:20px}
+.cap{color:var(--muted);font-size:13px;margin:2px 0 12px}
+.ctl{margin-bottom:16px}
+.ctl label{display:flex;justify-content:space-between;font-weight:600;font-size:14px;margin-bottom:6px}
+.ctl label span{font:400 12px "IBM Plex Mono",monospace;color:var(--muted)}
+.seg{display:flex;flex-wrap:wrap;gap:4px}
+.seg button{flex:1;min-width:44px;font:500 13px "IBM Plex Mono",monospace;padding:7px 4px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:6px;cursor:pointer}
+.seg button.on{background:var(--olive);border-color:var(--olive);color:var(--panel)}
+.seg button:hover:not(.on){background:var(--olive-soft)}
+.presets{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.presets button{text-align:left;font:13px "IBM Plex Sans";padding:8px 10px;border:1px dashed var(--line);border-radius:6px;background:transparent;color:var(--ink);cursor:pointer}
+.presets button:hover{border-color:var(--gold);background:var(--gold-soft)}
+canvas{width:100%;display:block}
+.legend{display:flex;gap:16px;font-size:12px;color:var(--muted);margin-top:6px;flex-wrap:wrap}
+.sw{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:5px;border-radius:2px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right}
+th:first-child,td:first-child{text-align:left}
+th{font:500 11px "IBM Plex Mono",monospace;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+td.num{font-family:"IBM Plex Mono",monospace}
+.pill{display:inline-block;min-width:54px;padding:2px 7px;border-radius:99px;font:500 12px "IBM Plex Mono",monospace;text-align:center}
+.ok{background:color-mix(in srgb,var(--green) 18%,transparent);color:var(--green)}
+.mid{background:var(--gold-soft);color:var(--gold)}
+.bad{background:color-mix(in srgb,var(--red) 16%,transparent);color:var(--red)}
+.tag{font:11px "IBM Plex Mono";color:var(--muted)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+@media (max-width:600px){.stats{grid-template-columns:repeat(2,1fr)}}
+.stat{border:1px solid var(--line);border-radius:8px;padding:10px}
+.stat b{display:block;font:600 20px Fraunces,serif}
+.stat small{color:var(--muted);font-size:12px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+@media (max-width:860px){.two{grid-template-columns:1fr}}
+.heat{display:grid;gap:3px;font:12px "IBM Plex Mono",monospace}
+.heat div{padding:8px 2px;text-align:center;border-radius:4px}
+.heat .h{color:var(--muted);background:transparent}
+.heat .cell{cursor:pointer;outline:2px solid transparent}
+.heat .cell.sel{outline-color:var(--ink)}
+.notes li{margin-bottom:10px}
+.notes b{color:var(--olive)}
+.warn{border-left:3px solid var(--red);padding:8px 12px;background:color-mix(in srgb,var(--red) 8%,transparent);border-radius:4px;font-size:13.5px;margin-bottom:12px;display:none}
+footer{margin-top:32px;color:var(--muted);font-size:12px;border-top:1px solid var(--line);padding-top:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="kicker">Agent-based market simulation · Phase 3</div>
+  <h1>Calibration explorer</h1>
+  <p class="sub">Every number on this page comes from the actual Python model (commit __COMMIT__): 200 agents trading through a limit order book, 100 ticks a day, 2,100 days per run with the first 100 discarded. Pick parameter values on the left to see the simulated market and how its stylised facts compare with the S&amp;P 500 (1990–2025).</p>
+</header>
+
+<div class="grid">
+<aside>
+  <div class="card">
+    <h2>Parameters</h2>
+    <p class="cap">The four free parameters of the calibration. Population fixed at 50 fundamentalists / 50 trend-followers / 100 noise traders.</p>
+    <div id="controls"></div>
+    <h2 style="margin-top:8px;font-size:16px">Jump to</h2>
+    <div class="presets">
+      <button data-p="0.1,0.5,20,0.01">Current config.yaml baseline</button>
+      <button data-p="0.1,0,20,0.01">No trend-followers (g_c = 0)</button>
+      <button data-p="__BEST__">Closest to S&amp;P on this grid</button>
+    </div>
+  </div>
+</aside>
+
+<main>
+  <div class="card">
+    <h2>Simulated price path</h2>
+    <p class="cap">Daily close (seed 0) against the fundamental value it is meant to track, 2,000 analysed days.</p>
+    <div class="warn" id="warn"></div>
+    <div class="stats" id="stats"></div>
+    <canvas id="path" height="300"></canvas>
+    <div class="legend"><span><i class="sw" style="background:var(--price)"></i>Market close</span><span><i class="sw" style="background:var(--fund)"></i>Fundamental</span></div>
+    <canvas id="rets" height="110" style="margin-top:14px"></canvas>
+    <div class="legend"><span>Daily log returns — bursts of large moves together are volatility clustering</span></div>
+  </div>
+
+  <div class="card">
+    <h2>Simulated vs S&amp;P 500 moments</h2>
+    <p class="cap">Simulated values are the mean over seeds 0–2. "Gap" is (sim − real) ÷ the real moment's block-bootstrap standard error, the quantity the calibration objective squares and sums. Within 2 SE is green.</p>
+    <table id="mtab"></table>
+  </div>
+
+  <div class="two" style="margin-top:20px">
+    <div class="card" style="margin:0">
+      <h2>Volatility memory</h2>
+      <p class="cap">Autocorrelation of |returns| by lag. The S&amp;P's decays slowly; the model's does not reach past a few days.</p>
+      <canvas id="acf" height="230"></canvas>
+      <div class="legend"><span><i class="sw" style="background:var(--gold)"></i>S&amp;P 500</span><span><i class="sw" style="background:var(--olive)"></i>Simulation</span></div>
+    </div>
+    <div class="card" style="margin:0">
+      <h2>What drives lag-1 autocorrelation?</h2>
+      <p class="cap">Lag-1 return AC across fundamentalist gain (rows) and trend gain (columns) at the current L_max and σ_n. S&amp;P: <b>−0.08</b>. Click a cell to load it.</p>
+      <div class="heat" id="heat"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Review notes on Phase 3 (part 1)</h2>
+    <ul class="notes">
+      <li><b>The autocorrelation comes from weak fundamentalists, not momentum.</b> Removing all trend-followers leaves lag-1 AC near +0.38. Raising g_f is what brings it down, because price stops trailing the random-walk fundamental. The calibration grid tops out at g_f = 2.0, so it should be extended.</li>
+      <li><b>Fat tails and low autocorrelation pull against each other.</b> Trend-followers are what generate excess kurtosis, but every grid cell with g_c &gt; 0 also has lag-1 AC of +0.2 or more. Cells with near-zero AC have almost no excess kurtosis. No setting on this grid gets both, so the four-parameter calibration is likely to land on a compromise.</li>
+      <li><b>Long-memory volatility clustering is missing.</b> The S&amp;P's |r| autocorrelation is about 0.33 at lag 5 and 0.22 at lag 20; in the model it stays near zero by lag 20 in almost every setting, and the few higher values come from settings where the book keeps emptying. Either report that as a limitation or add a mechanism that produces it, such as agents switching strategy.</li>
+      <li><b>A liquidity cliff exists.</b> Strong fundamentalists combined with trend-followers and noisy beliefs can empty one side of the book for much of the day. Settings where the mid is undefined on more than 2% of ticks are flagged above the price chart.</li>
+      <li><b>Housekeeping.</b> <code>data/*.csv</code> is git-ignored, so the S&amp;P file is not in the repository and two tests fail on a fresh clone. PROGRESS.md and DESIGN_LOG.md have not yet been updated for Phase 3.</li>
+    </ul>
+  </div>
+</main>
+</div>
+
+<footer>Grid: g_f ∈ {0.1, 0.5, 1, 2, 5}, g_c ∈ {0, 0.1, 0.25, 0.5}, L_max ∈ {1, 5, 20} days, σ_n ∈ {0.01, 0.02}; 120 settings × 3 seeds. A coarse exploration grid, not the calibrated result: the method-of-simulated-moments run uses 20 seeds and Nelder–Mead refinement. Repository: geraldchen56-droid/agent-based-market-simulation.</footer>
+
+<script>
+const D = __DATA__;
+const REAL = __REAL__;
+const P = {gf:0.1, gc:0.5, lm:20, sn:0.01};
+const LABELS = {gf:["Fundamentalist gain","g_f"], gc:["Trend gain","g_c"], lm:["Max trend window (days)","L_max"], sn:["Noise belief std","σ_n"]};
+const MOM = [
+  ["volatility","Daily volatility",v=>(v*100).toFixed(2)+"%"],
+  ["excess_kurtosis","Excess kurtosis",v=>v.toFixed(2)],
+  ["ac_r_1","Lag-1 return AC",v=>v.toFixed(3)],
+  ["ac_abs_1","|r| AC, lag 1",v=>v.toFixed(3)],
+  ["ac_abs_5","|r| AC, lag 5",v=>v.toFixed(3)],
+  ["ac_abs_10","|r| AC, lag 10",v=>v.toFixed(3)],
+  ["ac_abs_20","|r| AC, lag 20",v=>v.toFixed(3)],
+  ["hill_tail_index","Hill tail index",v=>v.toFixed(2)]
+];
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const key = c => [c.gf,c.gc,c.lm,c.sn].join("|");
+const IDX = {}; D.cells.forEach(c => IDX[key(c)] = c);
+const cur = () => IDX[[P.gf,P.gc,P.lm,P.sn].join("|")];
+
+function controls(){
+  const box = document.getElementById("controls"); box.innerHTML = "";
+  for (const k of ["gf","gc","lm","sn"]){
+    const d = document.createElement("div"); d.className = "ctl";
+    d.innerHTML = `<label>${LABELS[k][0]}<span>${LABELS[k][1]}</span></label><div class="seg"></div>`;
+    const seg = d.querySelector(".seg");
+    D.grid[k].forEach(v => {
+      const b = document.createElement("button"); b.textContent = v;
+      if (v === P[k]) b.className = "on";
+      b.onclick = () => { P[k] = v; render(); };
+      seg.appendChild(b);
+    });
+    box.appendChild(d);
+  }
+}
+
+function setup(cv){
+  const r = window.devicePixelRatio || 1, w = cv.clientWidth, h = +cv.getAttribute("height");
+  cv.width = w*r; cv.height = h*r; cv.style.height = h+"px";
+  const x = cv.getContext("2d"); x.setTransform(r,0,0,r,0,0); x.clearRect(0,0,w,h);
+  x.font = "11px IBM Plex Mono, monospace"; return [x,w,h];
+}
+
+function line(x, pts, sx, sy, color, width){
+  x.strokeStyle = color; x.lineWidth = width; x.beginPath(); let pen = false;
+  pts.forEach((v,i) => { if (v == null){pen=false;return;} const X=sx(i),Y=sy(v); pen?x.lineTo(X,Y):x.moveTo(X,Y); pen=true; });
+  x.stroke();
+}
+
+function drawPath(c){
+  const [x,w,h] = setup(document.getElementById("path"));
+  const L = 46, B = 22, T = 8;
+  const all = c.close.concat(c.fund).filter(v=>v!=null);
+  let lo = Math.min(...all), hi = Math.max(...all); const pad = (hi-lo)*0.06||1; lo-=pad; hi+=pad;
+  const n = c.close.length, sx = i => L + i/(n-1)*(w-L-6), sy = v => T + (hi-v)/(hi-lo)*(h-T-B);
+  x.strokeStyle = css("--line"); x.fillStyle = css("--muted"); x.lineWidth = 1;
+  for (let g=0; g<=4; g++){ const v = lo + (hi-lo)*g/4, Y = sy(v); x.beginPath(); x.moveTo(L,Y); x.lineTo(w-6,Y); x.stroke(); x.fillText(v.toFixed(0), 4, Y+4); }
+  for (let d=0; d<n; d+=500){ x.fillText("day "+(d+100), sx(d), h-6); }
+  line(x, c.fund, sx, sy, css("--fund"), 1.2);
+  line(x, c.close, sx, sy, css("--price"), 1.3);
+}
+
+function returns(cl){ const r=[]; for(let i=1;i<cl.length;i++){ r.push(cl[i]!=null&&cl[i-1]!=null? Math.log(cl[i]/cl[i-1]) : null);} return r; }
+
+function drawRets(c){
+  const [x,w,h] = setup(document.getElementById("rets"));
+  const r = returns(c.close), L = 46, mid = h/2;
+  const m = Math.max(0.03, ...r.filter(v=>v!=null).map(Math.abs));
+  x.fillStyle = css("--muted"); x.fillText("±"+(m*100).toFixed(1)+"%", 2, 12);
+  x.strokeStyle = css("--olive"); x.lineWidth = 1;
+  const n = r.length; x.beginPath();
+  r.forEach((v,i)=>{ if(v==null) return; const X = L + i/(n-1)*(w-L-6); x.moveTo(X,mid); x.lineTo(X, mid - v/m*(mid-4)); });
+  x.stroke();
+}
+
+function gapClass(z){ const a=Math.abs(z); return a<=2?"ok":a<=5?"mid":"bad"; }
+
+function table(c){
+  let s = `<tr><th>Moment</th><th>Simulation</th><th>S&amp;P 500</th><th>Gap (SE)</th></tr>`;
+  for (const [k,name,f] of MOM){
+    const v = c.m[k], r = REAL.moments[k], se = REAL.se[k];
+    const z = v==null?null:(v-r)/se, role = k==="hill_tail_index"?' <span class="tag">held out</span>':"";
+    s += `<tr><td>${name}${role}</td><td class="num">${v==null?"–":f(v)}</td><td class="num">${f(r)}</td><td>${z==null?"–":`<span class="pill ${gapClass(z)}">${z>0?"+":""}${z.toFixed(1)}</span>`}</td></tr>`;
+  }
+  document.getElementById("mtab").innerHTML = s;
+}
+
+function stats(c){
+  const m = c.m, u = m.undefined_mid_fraction;
+  document.getElementById("stats").innerHTML = [
+    [(m.max_drawdown*100).toFixed(0)+"%","Max drawdown"],
+    [m.crashes_per_1000_days.toFixed(1),"Crashes / 1,000 days (≥15% in 20d)"],
+    [m.crashes_per_1000_days_thr10.toFixed(1),"Crashes / 1,000 days (≥10%)"],
+    [(u*100).toFixed(2)+"%","Ticks with no mid-price"]
+  ].map(([a,b])=>`<div class="stat"><b>${a}</b><small>${b}</small></div>`).join("");
+  const wn = document.getElementById("warn");
+  if (u > 0.02){ wn.style.display="block"; wn.textContent = `Liquidity failure: the book has no mid-price on ${(u*100).toFixed(0)}% of ticks, above the 2% limit. The calibration objective penalises this setting heavily.`; }
+  else wn.style.display="none";
+}
+
+function drawAcf(c){
+  const [x,w,h] = setup(document.getElementById("acf"));
+  const lags = [1,5,10,20,30,40,50], L = 40, B = 22, T = 8, lo = -0.1, hi = 0.45;
+  const sx = l => L + (l-1)/49*(w-L-10), sy = v => T + (hi-v)/(hi-lo)*(h-T-B);
+  x.strokeStyle = css("--line"); x.fillStyle = css("--muted"); x.lineWidth = 1;
+  [-0.1,0,0.1,0.2,0.3,0.4].forEach(v=>{ const Y=sy(v); x.beginPath(); x.moveTo(L,Y); x.lineTo(w-10,Y); x.stroke(); x.fillText(v.toFixed(1),4,Y+4); });
+  lags.forEach(l=>x.fillText(l, sx(l)-4, h-6));
+  const plot = (pts,color) => { x.strokeStyle=color; x.fillStyle=color; x.lineWidth=2; x.beginPath();
+    pts.forEach(([l,v],i)=>{ i?x.lineTo(sx(l),sy(v)):x.moveTo(sx(l),sy(v)); }); x.stroke();
+    pts.forEach(([l,v])=>{ x.beginPath(); x.arc(sx(l),sy(v),3.5,0,7); x.fill(); }); };
+  plot(lags.map(l=>[l,REAL.moments["ac_abs_"+l]]), css("--gold"));
+  plot([1,5,10,20].map(l=>[l,c.m["ac_abs_"+l]]).filter(p=>p[1]!=null), css("--olive"));
+}
+
+function heat(){
+  const box = document.getElementById("heat"), gcs = D.grid.gc, gfs = D.grid.gf;
+  box.style.gridTemplateColumns = `56px repeat(${gcs.length},1fr)`;
+  let s = `<div class="h">g_f \\ g_c</div>` + gcs.map(v=>`<div class="h">${v}</div>`).join("");
+  for (const gf of gfs){
+    s += `<div class="h">${gf}</div>`;
+    for (const gc of gcs){
+      const c = IDX[[gf,gc,P.lm,P.sn].join("|")], v = c.m.ac_r_1, u = c.m.undefined_mid_fraction;
+      const t = Math.max(-1, Math.min(1, (v - (-0.08))/0.4));
+      const col = t>0 ? `color-mix(in srgb, var(--red) ${Math.round(t*85)}%, var(--panel))` : `color-mix(in srgb, var(--green) ${Math.round(-t*85)}%, var(--panel))`;
+      const sel = gf===P.gf && gc===P.gc ? " sel" : "";
+      s += `<div class="cell${sel}" style="background:${col}" data-gf="${gf}" data-gc="${gc}" title="undefined mid ${(u*100).toFixed(1)}%">${v.toFixed(2)}${u>0.02?"†":""}</div>`;
+    }
+  }
+  box.innerHTML = s + `<div class="h" style="grid-column:1/-1;text-align:left;padding-top:6px">† book empty on more than 2% of ticks</div>`;
+  box.querySelectorAll(".cell").forEach(el=>el.onclick=()=>{ P.gf=+el.dataset.gf; P.gc=+el.dataset.gc; render(); });
+}
+
+function render(){
+  const c = cur(); controls(); stats(c); drawPath(c); drawRets(c); table(c); drawAcf(c); heat();
+}
+document.querySelectorAll(".presets button").forEach(b=>b.onclick=()=>{
+  const [gf,gc,lm,sn] = b.dataset.p.split(",").map(Number); Object.assign(P,{gf,gc,lm,sn}); render();
+});
+window.addEventListener("resize", render);
+document.fonts && document.fonts.ready.then(render);
+render();
+</script>
+</body>
+</html>
