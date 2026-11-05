@@ -1,0 +1,21 @@
+# Configuration for the agent-based market simulation.
+#
+# Phase 1 only defines the market-mechanics block. Later phases add agents,
+# the fundamental-value process, time structure, circuit breaker, metrics and
+# experiment settings here. Configuration loading and validation are
+# implemented in Phase 2 together with market.py; in Phase 1 the OrderBook
+# constructor takes these values as explicit arguments.
+
+market_mechanics:
+  # Reported price per integer price tick. All matching happens in integer
+  # ticks; reported price = price_ticks * tick_size.
+  tick_size: 0.01
+  # If false (default), an agent's incoming order never trades against the
+  # same agent's resting order: the resting order is cancelled instead.
+  allow_self_trade: false
+  # Unfilled market-order remainder policy. Only "cancel" is implemented in
+  # version 1: whatever cannot be filled immediately is discarded.
+  market_order_remainder: cancel
+  # Default limit-order lifetime in ticks (null = good-till-cancelled).
+  # Agents may override per order in later phases.
+  default_order_lifetime_ticks: null

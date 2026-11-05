@@ -1,0 +1,9 @@
+# Direct dependencies (scientific stack approved in the build specification)
+numpy>=1.26
+pandas>=2.0
+scipy>=1.11
+matplotlib>=3.8
+# YAML configuration
+PyYAML>=6.0
+# Test dependency
+pytest>=7.0
