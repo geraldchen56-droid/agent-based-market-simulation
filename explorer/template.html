@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ABM Phase 3 Explorer</title>
+<title>ABM Phase 3b Explorer</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -77,9 +77,9 @@ footer{margin-top:32px;color:var(--muted);font-size:12px;border-top:1px solid va
 <body>
 <div class="wrap">
 <header>
-  <div class="kicker">Agent-based market simulation · Phase 3</div>
+  <div class="kicker">Agent-based market simulation · Phase 3b</div>
   <h1>Calibration explorer</h1>
-  <p class="sub">Every number on this page comes from the actual Python model (commit __COMMIT__): 200 agents trading through a limit order book, 100 ticks a day, 2,100 days per run with the first 100 discarded. Pick parameter values on the left to see the simulated market and how its stylised facts compare with the S&amp;P 500 (1990–2025).</p>
+  <p class="sub">Every number on this page comes from the actual Python model (commit __COMMIT__): 200 agents trading through a limit order book, 100 ticks a day, 2,100 days per run with the first 100 discarded, noise-trader quotes expiring after half a day (the Phase 3b fix). Pick parameter values on the left to see the simulated market and how its stylised facts compare with the S&amp;P 500 (1990–2025).</p>
 </header>
 
 <div class="grid">
@@ -130,13 +130,12 @@ footer{margin-top:32px;color:var(--muted);font-size:12px;border-top:1px solid va
   </div>
 
   <div class="card">
-    <h2>Review notes on Phase 3 (part 1)</h2>
+    <h2>Notes on Phase 3b</h2>
     <ul class="notes">
-      <li><b>The autocorrelation comes from weak fundamentalists, not momentum.</b> Removing all trend-followers leaves lag-1 AC near +0.38. Raising g_f is what brings it down, because price stops trailing the random-walk fundamental. The calibration grid tops out at g_f = 2.0, so it should be extended.</li>
-      <li><b>Fat tails and low autocorrelation pull against each other.</b> Trend-followers are what generate excess kurtosis, but every grid cell with g_c &gt; 0 also has lag-1 AC of +0.2 or more. Cells with near-zero AC have almost no excess kurtosis. No setting on this grid gets both, so the four-parameter calibration is likely to land on a compromise.</li>
-      <li><b>Long-memory volatility clustering is missing.</b> The S&amp;P's |r| autocorrelation is about 0.33 at lag 5 and 0.22 at lag 20; in the model it stays near zero by lag 20 in almost every setting, and the few higher values come from settings where the book keeps emptying. Either report that as a limitation or add a mechanism that produces it, such as agents switching strategy.</li>
-      <li><b>A liquidity cliff exists.</b> Strong fundamentalists combined with trend-followers and noisy beliefs can empty one side of the book for much of the day. Settings where the mid is undefined on more than 2% of ticks are flagged above the price chart.</li>
-      <li><b>Housekeeping.</b> <code>data/*.csv</code> is git-ignored, so the S&amp;P file is not in the repository and two tests fail on a fresh clone. PROGRESS.md and DESIGN_LOG.md have not yet been updated for Phase 3.</li>
+      <li><b>The lag-1 autocorrelation came from stale noise-trader quotes.</b> Phase 3 found that removing all trend-followers still left a positive lag-1 return autocorrelation. The cause was slow price discovery: quotes resting for a full day anchored the closing mid-price on old reference prices. In Phase 3b noise-trader quotes expire after half a day (50 ticks); with no trend-followers the autocorrelation falls from +0.10 to +0.01, and the grid below is rerun under that rule.</li>
+      <li><b>Fat tails and low autocorrelation no longer pull against each other as hard.</b> Compare cells with g_c &gt; 0 against the Phase 3 explorer: lag-1 AC values near zero now coexist with excess kurtosis. The method-of-simulated-moments calibration (20 seeds, Nelder–Mead) picks the final point; this grid is only for exploration.</li>
+      <li><b>Long-memory volatility clustering is still missing.</b> The S&amp;P's |r| autocorrelation is about 0.33 at lag 5 and 0.22 at lag 20 and still 0.17 at lag 30; the model's decays faster beyond lag 20–30. This is stated as a limitation of the model family (no strategy switching).</li>
+      <li><b>A liquidity cliff exists.</b> Strong fundamentalists combined with trend-followers and noisy beliefs can empty one side of the book for much of the day. Settings where the mid is undefined on more than 2% of ticks are flagged above the price chart; the calibration objective penalises them.</li>
     </ul>
   </div>
 </main>

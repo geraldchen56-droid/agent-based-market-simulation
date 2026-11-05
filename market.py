@@ -59,7 +59,11 @@ class SimulationResult:
     """Output of one run.
 
     ``ticks``: one row per tick (tick, day, fundamental, mid, best_bid,
-    best_ask, n_trades, volume, bid_depth, ask_depth, agent_id, agent_type).
+    best_ask, n_trades, volume, bid_depth, ask_depth, agent_id, agent_type,
+    order_sign, order_quantity, filled_quantity). ``order_sign`` is +1 for a
+    buy order submitted at that tick, -1 for a sell and 0 for no order;
+    ``order_quantity`` its size and ``filled_quantity`` how much of it traded
+    at once (Phase 4 uses these for net demand by agent type).
     ``days``: one row per day (day, open, high, low, close, fundamental_close,
     n_trades, volume, undefined_mid_ticks).
     ``trades``: the book's trade log.
@@ -132,6 +136,12 @@ class Market:
         time = cfg["time"]
         self.ticks_per_day: int = int(time["ticks_per_day"])
         self.order_lifetime_ticks: int = int(time["order_lifetime_days"]) * self.ticks_per_day
+        # Noise-trader quotes may live for a shorter, fixed number of ticks
+        # (agents.noise_trader.order_lifetime_ticks, Phase 3b); None keeps the
+        # market-wide lifetime.
+        noise_life = cfg["agents"]["noise_trader"].get("order_lifetime_ticks")
+        self.noise_order_lifetime_ticks: int = (
+            self.order_lifetime_ticks if noise_life is None else int(noise_life))
 
         fund = cfg["fundamental"]
         self.log_fundamental = math.log(float(fund["initial_value"]))
@@ -176,6 +186,14 @@ class Market:
             moving_average=None if window is None else self.moving_average(window),
         )
 
+    def lifetime_for(self, agent: Agent) -> int:
+        """Lifetime in ticks of a limit order submitted by ``agent`` now:
+        noise traders use ``noise_order_lifetime_ticks``, everyone else the
+        market-wide ``order_lifetime_ticks``."""
+        if isinstance(agent, NoiseTrader):
+            return self.noise_order_lifetime_ticks
+        return self.order_lifetime_ticks
+
     def current_mid(self) -> Optional[float]:
         mid_ticks = self.book.mid_price_ticks()
         return None if mid_ticks is None else mid_ticks * self.tick_size
@@ -199,14 +217,18 @@ class Market:
         view = self._view_for(agent, t)
         intent = agent.decide(view, self.rng)
         trades: tuple = ()
+        order_sign, order_qty, filled_qty = 0, 0, 0
         if intent is not None:
             result = self.book.submit_limit(
                 agent.agent_id, intent.side, intent.price_ticks, intent.quantity,
-                lifetime_ticks=self.order_lifetime_ticks,
+                lifetime_ticks=self.lifetime_for(agent),
             )
             agent.n_orders += 1
             trades = result.trades
             self._apply_fills(trades)
+            order_sign = 1 if intent.side is Side.BUY else -1
+            order_qty = int(intent.quantity)
+            filled_qty = int(result.filled_quantity)
 
         mid = self.current_mid()
         if mid is not None:
@@ -221,7 +243,7 @@ class Market:
             math.nan if ba is None else ba * self.tick_size,
             len(trades), sum(tr.quantity for tr in trades),
             self.book.bids.total_quantity, self.book.asks.total_quantity,
-            agent.agent_id, agent.type_name,
+            agent.agent_id, agent.type_name, order_sign, order_qty, filled_qty,
         ))
         self.tick = t + 1
 
@@ -246,6 +268,7 @@ class Market:
         ticks = pd.DataFrame(self._tick_rows, columns=[
             "tick", "day", "fundamental", "mid", "best_bid", "best_ask",
             "n_trades", "volume", "bid_depth", "ask_depth", "agent_id", "agent_type",
+            "order_sign", "order_quantity", "filled_quantity",
         ])
         days = _daily_table(ticks)
         trades = self.book.trades_to_dataframe()

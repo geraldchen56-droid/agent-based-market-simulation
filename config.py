@@ -83,6 +83,8 @@ def validate_config(cfg: Mapping[str, Any]) -> None:
     if agents.get("endowment_cost_basis", "fundamental") not in ("fundamental", "zero"):
         raise ValueError("config: agents.endowment_cost_basis must be 'fundamental' or 'zero'")
     _number(agents["noise_trader"], "return_std", "agents.noise_trader", minimum=0)
+    if agents["noise_trader"].get("order_lifetime_ticks") is not None:
+        _number(agents["noise_trader"], "order_lifetime_ticks", "agents.noise_trader", minimum=1, integer=True)
     total = sum(agents[n]["count"] for n in ("fundamentalist", "trend_follower", "noise_trader"))
     if total < 1:
         raise ValueError("config: at least one agent is required")
@@ -138,3 +140,26 @@ def validate_config(cfg: Mapping[str, Any]) -> None:
         _number(nm, "max_evaluations", "calibration.nelder_mead", minimum=1, integer=True)
         _number(nm, "xatol", "calibration.nelder_mead", minimum=0, strict=True)
         _number(nm, "fatol", "calibration.nelder_mead", minimum=0, strict=True)
+    if "experiments" in cfg:
+        ex = _require(cfg["experiments"], "trend_follower_share", "experiments")
+        where = "experiments.trend_follower_share"
+        _number(ex, "n_seeds", where, minimum=1, integer=True)
+        for name in ("main", "robustness"):
+            sweep = _require(ex, name, where)
+            if _require(sweep, "replace", f"{where}.{name}") not in ("fundamentalist", "noise_trader"):
+                raise ValueError(f"config: {where}.{name}.replace must be 'fundamentalist' or 'noise_trader'")
+            shares = _require(sweep, "shares", f"{where}.{name}")
+            if not isinstance(shares, list) or not shares:
+                raise ValueError(f"config: {where}.{name}.shares must be a non-empty list")
+            for v in shares:
+                if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= 1:
+                    raise ValueError(f"config: {where}.{name}.shares must lie in [0, 1]")
+        bs = _require(ex, "bootstrap", where)
+        _number(bs, "n_boot", f"{where}.bootstrap", minimum=1, integer=True)
+        _number(bs, "seed", f"{where}.bootstrap", minimum=0, integer=True)
+        _number(ex, "knot_bootstrap", where, minimum=1, integer=True)
+        _number(ex, "overdispersion_limit", where, minimum=0)
+        _number(ex, "stylised_fact_tolerance_se", where, minimum=0)
+        _number(ex, "example_seed", where, minimum=0, integer=True)
+        if not isinstance(_require(ex, "example_shares", where), list):
+            raise ValueError(f"config: {where}.example_shares must be a list")

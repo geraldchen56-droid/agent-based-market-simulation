@@ -43,6 +43,8 @@ def test_default_config_loads_and_has_all_blocks(cfg):
     (("fundamental", "daily_volatility"), -0.1),
     (("agents", "order_size"), 0),
     (("agents", "noise_trader", "spread_k_max"), -1),
+    (("agents", "noise_trader", "order_lifetime_ticks"), 0),
+    (("agents", "noise_trader", "order_lifetime_ticks"), 2.5),
     (("market_mechanics", "market_order_remainder"), "fill"),
 ])
 def test_invalid_config_values_rejected(cfg, path, bad):
@@ -127,8 +129,62 @@ def test_orders_expire_after_one_day(cfg):
     for _ in range(5):
         m.step()
     for order_id, order in m.book._orders.items():
-        if order.is_active:
+        if order.is_active and m.agents[order.agent_id].type_name != "noise_trader":
             assert order.expiry_tick == order.submitted_tick + 20
+
+
+def test_noise_trader_orders_expire_after_their_own_lifetime(cfg):
+    """Phase 3b: noise-trader quotes live agents.noise_trader.order_lifetime_ticks
+    ticks (50, half a day at the baseline); other agents keep the market-wide
+    lifetime of order_lifetime_days * ticks_per_day."""
+    c = small_cfg(cfg, ticks_per_day=20)
+    c["agents"]["noise_trader"]["order_lifetime_ticks"] = 7
+    m = Market(c, 1)
+    assert m.order_lifetime_ticks == 20 and m.noise_order_lifetime_ticks == 7
+    seen_noise = seen_other = False
+    for _ in range(300):
+        m.step()
+        for order in m.book._orders.values():
+            if not order.is_active:
+                continue
+            agent = m.agents[order.agent_id]
+            life = order.expiry_tick - order.submitted_tick
+            if agent.type_name == "noise_trader":
+                assert life == 7
+                seen_noise = True
+            else:
+                assert life == 20
+                seen_other = True
+            assert order.expiry_tick > m.book.current_tick  # expired orders never rest
+    assert seen_noise and seen_other
+    m.book.check_invariants()
+
+
+def test_noise_lifetime_defaults_to_market_lifetime_when_absent(cfg):
+    c = small_cfg(cfg, ticks_per_day=20)
+    c["agents"]["noise_trader"].pop("order_lifetime_ticks", None)
+    m = Market(c, 0)
+    assert m.noise_order_lifetime_ticks == m.order_lifetime_ticks == 20
+
+
+def test_baseline_noise_lifetime_is_half_a_day(cfg):
+    assert cfg["agents"]["noise_trader"]["order_lifetime_ticks"] == cfg["time"]["ticks_per_day"] // 2
+
+
+def test_noise_order_actually_leaves_book_at_expiry(cfg):
+    """A resting noise quote is gone exactly when the clock reaches its expiry."""
+    c = small_cfg(cfg, nf=0, nt=0, nn=3, ticks_per_day=20)
+    c["agents"]["noise_trader"]["order_lifetime_ticks"] = 4
+    m = Market(c, 3)
+    m.step()
+    resting = [o for o in m.book._orders.values() if o.is_active]
+    assert len(resting) == 1
+    order = resting[0]
+    # Stop the other agents from trading against it by stepping the book clock only.
+    m.book.advance_to(order.expiry_tick - 1)
+    assert order.is_active
+    m.book.advance_to(order.expiry_tick)
+    assert not order.is_active and order.status.value == "expired"
 
 
 def test_agent_holds_at_most_one_resting_order(cfg):

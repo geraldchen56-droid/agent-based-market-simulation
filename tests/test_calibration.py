@@ -1,6 +1,7 @@
 """Tests for calibration.py: parameter mapping, objective, config writing."""
 
 import copy
+from pathlib import Path
 import json
 import math
 
@@ -135,6 +136,7 @@ def test_stage_apply_writes_config(tmp_path):
     assert "# Starting fundamental value" in config_path.read_text()  # comments kept
 
 
+@pytest.mark.skipif(not Path("data/sp500_daily.csv").exists(), reason="data/sp500_daily.csv is not tracked")
 def test_real_targets_match_bundled_data(cfg):
     c = copy.deepcopy(cfg)
     c["calibration"]["bootstrap"]["n_boot"] = 20
@@ -162,3 +164,15 @@ def test_phase3_config_validation(cfg, path, bad):
     block[path[-1]] = bad
     with pytest.raises(ValueError):
         load_config.__globals__["validate_config"](c)
+
+
+def test_real_abs_acf_falls_back_to_stored_table(cfg, tmp_path):
+    c = copy.deepcopy(cfg)
+    c["calibration"]["real_data"]["path"] = "data/does_not_exist.csv"
+    pd.DataFrame({"lag": [1, 2, 3], "real": [0.3, 0.2, 0.1], "sim_mean": [0, 0, 0]}).to_csv(
+        tmp_path / "validation_abs_acf.csv", index=False)
+    assert cal.real_abs_acf(c, tmp_path, [1, 3]) == {1: 0.3, 3: 0.1}
+    with pytest.raises(ValueError, match="lacks lags"):
+        cal.real_abs_acf(c, tmp_path, [1, 4])
+    with pytest.raises(FileNotFoundError):
+        cal.real_abs_acf(c, tmp_path / "empty", [1])

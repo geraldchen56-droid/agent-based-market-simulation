@@ -809,3 +809,220 @@ command-line tool for per-seed tables.
   level of crash frequency, not necessarily the treatment effect. The
   open options (accept and state; add `fundamental.daily_volatility` as a
   fifth free parameter) are listed in `PROGRESS.md` for Gerald.
+
+---
+
+## 2026-11-05 - Phase 3b: order-book fix and recalibration
+
+Phase 3 left the lag-1 autocorrelation of daily returns at `+0.32`
+against `-0.08` in the S&P 500, and the diagnostic in 3.1 showed the
+cause was slow price discovery rather than the momentum traders. Phase 3b
+fixes the mechanism in the book and recalibrates the same four parameters
+under the same protocol (DESIGN_LOG "Phase 3 decisions"), with the
+undefined-mid penalty kept.
+
+### 3b.1 Noise-trader quotes expire after half a trading day
+
+* **Decision.** A limit order submitted by a noise trader lives
+  `agents.noise_trader.order_lifetime_ticks = 50` ticks (half a day of
+  100 arrivals) instead of the market-wide `order_lifetime_days = 1`
+  (100 ticks). Fundamentalists and trend-followers keep the one-day
+  lifetime. The value is fixed, not calibrated.
+* **Alternatives.** (a) Re-centre resting noise-trader quotes on the
+  current reference price at the start of every day, keeping their offset
+  and remaining life. (b) A shorter lifetime for every agent type. (c) A
+  fifth free parameter.
+* **Why a lifetime rather than re-centring.** In Chiarella and Iori (2002)
+  and the order-book models built on it (Chiarella, Iori and Perello 2009)
+  an unexecuted order is removed from the book after a fixed number of
+  time steps `tau`; nothing in that family reprices a resting order, and a
+  repriced quote would no longer be the quote the agent chose. A finite
+  lifetime is therefore the faithful device, and it was already in the
+  model (DESIGN_LOG 1.5, 2.7); Phase 3b only shortens it for the type
+  whose quotes carry no information about value. Re-centring was also
+  tried as the fallback the protocol allows (Gate A) and does nothing to
+  the autocorrelation (see the table), because the stale quotes that slow
+  discovery are those placed *within* the day, not those carried across
+  days.
+* **Why half a day.** The closing price is the mid-price at the last tick
+  of the day. With a one-day lifetime the book at the close still holds
+  noise quotes placed at any point in the previous 100 arrivals, anchored
+  on reference prices up to a day old; a fundamental shock during the day
+  moves the aggressive side of the book but the far side only decays as
+  those quotes expire, so the close impounds the shock with a lag and the
+  next day's return continues it. With a half-day lifetime every noise
+  quote alive at the close was placed after the day's midpoint, so the
+  closing mid is formed by quotes that have seen the day's information.
+  Half a day is the longest lifetime with that property, which is why it
+  is chosen rather than a shorter one: shorter lifetimes thin the book
+  (mean depth falls from 343 shares with `tau = 100` to 160 with `tau = 25`
+  and 96 with `tau = 10`), the undefined-mid share rises past the 2%
+  limit at `tau = 10`, and the autocorrelation turns negative (bid-ask
+  bounce). The dependence on `tau` is monotone, so the choice is a
+  structural one, made once, and the moment is then calibrated with the
+  four approved free parameters.
+* **Gate A** (protocol: no trend-followers, `g_c = 0`, five seeds, 2,100
+  days, 100 burn-in, all other parameters at the Phase 3 values;
+  `results/gate_a_noise_lifetime.csv`):
+
+  | Noise-quote rule | `ac_r_1` | undefined mid | mean depth (shares) |
+  |---|---|---|---|
+  | lifetime 100 ticks (Phase 3) | +0.103 | 0.04% | 343 |
+  | lifetime 50 ticks (**chosen**) | **+0.014** | **0.12%** | 234 |
+  | lifetime 25 ticks | -0.043 | 0.98% | 160 |
+  | lifetime 20 ticks | -0.082 | 1.7% | 142 |
+  | lifetime 10 ticks | -0.153 | 13.6% | 96 |
+  | lifetime 5 ticks | -0.018 | 51% | 31 |
+  | re-centre daily, lifetime 100 | +0.106 | 0.04% | 344 |
+
+  Gate A (`|ac_r_1| < 0.05`, undefined mid `< 2%`) passes with the chosen
+  value. (The `+0.38` quoted in 3.1 was measured at the Phase 2
+  placeholder gains; at the calibrated `g_f = 2.09` the no-trend-follower
+  autocorrelation under the old rule is `+0.10`.)
+* **Basis.** Source for the device (Chiarella and Iori 2002: fixed order
+  lifetime); modelling assumption for the value (half a day, structural
+  argument above).
+* **Consequences.** Depth per side falls by about a third, so the model's
+  market is thinner; the calibration below absorbs this through
+  `sigma_n` and the gains. Trend-follower and fundamentalist quotes still
+  live a day, so their information stays on the book as before.
+* **Software.** `Market.lifetime_for(agent)` chooses the lifetime by agent
+  type; the key is optional and validated as a positive integer; four
+  tests cover expiry timing, the default and the baseline value.
+
+### 3b.2 Real-data file and loader
+
+* `data/*.csv` is not tracked (the S&P 500 file came from a public mirror
+  and Gerald will replace it with his own Yahoo Finance `^GSPC` download).
+  The loader now accepts both the flat `Date, Adj Close` layout and the
+  current Yahoo export (first column `Price`, two extra header rows,
+  `Close` used when `Adj Close` is absent), and the tests that need the
+  file skip when it is missing instead of failing. The Phase 3b
+  calibration reuses the stored target moments and standard errors
+  (`results/real_moments.json`, unchanged) and the stored real
+  absolute-return autocorrelation curve (`results/validation_abs_acf.csv`)
+  for the validation figure, so the recalibration is exactly comparable
+  with Phase 3; `calibration.py --stage real` recomputes both once the
+  file is in place.
+
+### 3b.3 Order flow recorded per tick (software)
+
+* Each tick row now records the sign, size and immediately filled part of
+  the order submitted at that tick, so Phase 4 can measure net demand by
+  agent type without re-running the book. Nothing in the dynamics changes.
+
+---
+
+## 2026-11-05 - Phase 4: trend-follower share experiment
+
+Gerald's brief for this session makes the trend-follower share sweep
+Phase 4 and moves the loss-averse agents and the circuit breaker to Phase
+5. `PROGRESS.md` (commit eb7bf6c) had the sweep as a supporting experiment
+inside Phase 5 with 0-40% in 10% steps and 50 seeds; the brief is the
+stricter design (0-60% in 5% steps, 100 seeds, a second sweep replacing
+noise traders, a regression and a mechanism check), so the brief is
+followed and the phase numbering is renumbered accordingly. All
+calibrated parameters are held at their Phase 3b values; only the
+population mix changes.
+
+### 4.1 What "share" means
+
+* **Decision.** The share is the fraction of the baseline *non-noise*
+  pool (50 fundamentalists + 50 trend-followers = 100 agents) made up of
+  trend-followers. Main sweep: `n_tf = 100 * share`, `n_f = 100 - n_tf`,
+  100 noise traders throughout, share 0 to 60% in 5% steps (13 levels);
+  the calibrated baseline is the 50% level. Robustness sweep: the same
+  numbers of trend-followers (0, 10, ..., 60) replace noise traders
+  instead, with 50 fundamentalists throughout.
+* **Alternatives.** Share of the whole population of 200 (then 60% would
+  need 120 trend-followers and no fundamentalists, which the brief's
+  "replace fundamentalists one for one, noise share fixed" rules out);
+  defining the robustness share relative to the noise pool (then a given
+  share would mean a different number of trend-followers in the two
+  sweeps and the comparison would confound count with displacement).
+* **Why.** This is the only definition consistent with the brief, and it
+  makes the two sweeps differ in exactly one thing: whom the
+  trend-followers displace. Every table also carries the three counts, so
+  the share of the whole market (`n_tf / 200`) can be read off.
+* **Basis.** Modelling assumption following the brief.
+
+### 4.2 Runs, seeds and common random numbers
+
+* 100 seeds per level, 2,100 days, 100 burn-in (the Phase 3 protocol).
+  Seeds 0-99 are used at every level. Because the number of agents or the
+  mix differs between levels, the random streams diverge after the first
+  agent draw, so the pairing is only partial; the between-level
+  comparison therefore relies on the seed count rather than on exact
+  variance reduction, and all intervals are computed across seeds.
+* The trend-followers' horizons `L_i ~ U{1, ..., L_max}` (3.1) are drawn
+  per run from the same `L_max = ` calibrated value at every level.
+
+### 4.3 Outcomes
+
+* Per run: crashes per 1,000 days at 15% / 20 days (10% and 20% as
+  robustness), mean crash depth, mean crash duration (days from the last
+  day at the peak price to the trough; the detector dates a flat peak at
+  its first day, the experiment at its last), maximum drawdown,
+  volatility, excess kurtosis, lag-1 return autocorrelation, the
+  absolute-return autocorrelations, the Hill index, mean absolute
+  mispricing `|log p_t - log f_t|` over the analysed days, and the
+  undefined-mid fraction.
+* Per level: mean, across-seed standard deviation and a 95% percentile
+  bootstrap interval of the mean (2,000 resamples of the seeds, seeded).
+
+### 4.4 Regression of crash counts on the share
+
+* **Decision.** Poisson regression `log E[count_i] = a + b * share_i` on
+  the per-run crash counts (equal exposure of 2,000 days, so no offset is
+  needed). Effect size: rate ratio per ten percentage points of share,
+  `exp(0.1 b)`, with a Wald interval. Pearson dispersion
+  (chi-squared / degrees of freedom) is reported; above 1.5 a
+  negative-binomial (NB2, `var = mu + alpha mu^2`) regression fitted by
+  maximum likelihood with analytic gradients replaces it for inference
+  and both are kept in the output.
+* **Nonlinearity.** The linear model is compared by likelihood ratio with
+  a quadratic model and with a hinge (piecewise-linear) model whose knot
+  is the interior share level with the highest likelihood. The hinge
+  statistic is not chi-squared distributed because the knot is searched,
+  so its nominal p-value is labelled as such and the knot location is
+  bootstrapped across seeds (500 resamples) to give its uncertainty.
+  "Crash risk accelerates at share `k`" is claimed only when the hinge
+  beats the linear model at the 5% nominal level *and* the slope beyond
+  the knot exceeds the slope before it.
+* **Alternatives.** OLS on the rate (ignores the count nature and the
+  mean-variance link); a spline with several knots (more flexible, less
+  interpretable for a single threshold question); `statsmodels` (not in
+  the permitted dependencies, so the GLMs are implemented in SciPy with
+  tests that recover known slopes and dispersion on synthetic data).
+* **Basis.** Statistical convention (Cameron and Trivedi 2013 for count
+  regressions).
+
+### 4.5 Mechanism check
+
+* For every crash window (last day at the peak price to the trough) the
+  experiment records the log change of the price and of the fundamental,
+  the fundamental's change over the 20 days before the peak, and each
+  type's net demand (signed submitted order quantity per day) over the
+  window and over its first three days. Per level it reports the means,
+  seed-cluster bootstrap intervals for the fundamental change and the
+  two informed types' net demand, the amplification ratio (mean price
+  fall over mean fundamental fall), and the share of crashes in which the
+  fundamental fell, the price fell by more, trend-followers were net
+  sellers and fundamentalists net buyers (the "fundamental shock
+  amplified by trend-followers" pattern), alongside each type's net
+  demand on all days for comparison.
+* **Why submitted rather than executed quantity.** Net demand is what the
+  agents try to do; executed quantity nets to zero across the market by
+  construction and would only show who was on the passive side.
+* **Basis.** Modelling assumption; the amplification reading follows the
+  destabilising-chartist mechanism of Lux and Marchesi (1999) and
+  Chiarella and Iori (2002).
+
+### 4.6 Where the model stays realistic
+
+* A level "matches the S&P 500" when every calibration moment (3.7) lies
+  within three bootstrap standard errors of the real value and the
+  undefined-mid fraction is below the 2% liquidity limit; the per-moment
+  gaps and flags are written so the paper can say which facts hold at
+  which share. Three standard errors is the tolerance used for Gate B in
+  the brief.

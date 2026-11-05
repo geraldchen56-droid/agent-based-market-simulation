@@ -78,6 +78,12 @@ agents:
     # Wider shading than the other types so noise traders mostly rest on the
     # book and supply liquidity.
     spread_k_max: 0.03
+    # Lifetime of a noise-trader quote in ticks (Phase 3b). Half a trading
+    # day: a quote that is not hit within 50 arrivals is removed, so the
+    # closing mid-price is formed only by quotes placed in the same half-day
+    # and stale liquidity no longer slows price discovery (DESIGN_LOG 3b.1).
+    # Fixed, not calibrated. Remove the key to use time.order_lifetime_days.
+    order_lifetime_ticks: 50
 
 analysis:
   # Run length and burn-in (Phase 3): each run is n_days days, the first
@@ -129,3 +135,33 @@ calibration:
     max_evaluations: 80
     xatol: 0.02
     fatol: 0.5
+
+experiments:
+  # Phase 4: trend-follower share sweep (experiments.py). The share is the
+  # fraction of the baseline non-noise pool (fundamentalists + trend-
+  # followers, 100 agents) that are trend-followers, so 50% is the
+  # calibrated baseline and a given share means the same number of
+  # trend-followers in both sweeps.
+  trend_follower_share:
+    n_seeds: 100
+    main:
+      # Trend-followers replace fundamentalists; noise traders unchanged.
+      replace: fundamentalist
+      shares: [0.0, 0.05, 0.10, 0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.45, 0.50, 0.55, 0.60]
+    robustness:
+      # The same numbers of trend-followers replace noise traders instead.
+      replace: noise_trader
+      shares: [0.0, 0.10, 0.20, 0.30, 0.40, 0.50, 0.60]
+    bootstrap:
+      n_boot: 2000
+      seed: 0
+    # Seed bootstrap replications for the location of the hinge knot.
+    knot_bootstrap: 500
+    # Pearson dispersion above which the negative-binomial regression is used.
+    overdispersion_limit: 1.5
+    # A share level "matches the S&P 500" when every calibration moment is
+    # within this many bootstrap standard errors of the real moment.
+    stylised_fact_tolerance_se: 3.0
+    # Example price paths (main sweep) are drawn from this seed at these shares.
+    example_seed: 0
+    example_shares: [0.0, 0.30, 0.60]

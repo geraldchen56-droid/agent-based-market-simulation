@@ -2,6 +2,7 @@
 drawdowns, the real-data loader and the bootstrap."""
 
 import math
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -174,6 +175,23 @@ def test_load_index_csv_sorts_filters_and_adds_returns(tmp_path):
         load_index_csv(path)
 
 
+def test_loader_accepts_current_yahoo_export_layout(tmp_path):
+    path = tmp_path / "gspc.csv"
+    path.write_text("Price,Close,High,Low,Open,Volume\n"
+                    "Ticker,^GSPC,^GSPC,^GSPC,^GSPC,^GSPC\n"
+                    "Date,,,,,\n"
+                    "2020-01-02,100.0,101,99,100,1\n"
+                    "2020-01-03,110.0,111,109,110,1\n")
+    df = load_index_csv(path)
+    assert list(df.columns) == ["Date", "Adj Close", "log_return"]
+    assert list(df["Adj Close"]) == [100.0, 110.0]
+    assert df["Date"].iloc[0] == pd.Timestamp("2020-01-02")
+    # A classic download with Close and Adj Close prefers Adj Close.
+    pd.DataFrame({"Date": ["2020-01-02"], "Close": [1.0], "Adj Close": [2.0]}).to_csv(path, index=False)
+    assert load_index_csv(path)["Adj Close"].iloc[0] == 2.0
+
+
+@pytest.mark.skipif(not Path("data/sp500_daily.csv").exists(), reason="data/sp500_daily.csv is not tracked")
 def test_bundled_sp500_file_matches_specification():
     df = load_index_csv("data/sp500_daily.csv", "1990-01-01", "2025-12-31")
     assert df["Date"].iloc[0] == pd.Timestamp("1990-01-02")

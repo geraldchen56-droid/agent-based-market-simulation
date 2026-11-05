@@ -255,15 +255,31 @@ def moments_from_result(result, burn_in_days: int, **kwargs) -> Dict[str, float]
 
 def load_index_csv(path: Path | str, start: Optional[str] = None, end: Optional[str] = None,
                    date_column: str = "Date", price_column: str = "Adj Close") -> pd.DataFrame:
-    """Load a daily index CSV with columns ``Date`` and ``Adj Close`` and add
-    ``log_return``. Rows are sorted by date, restricted to ``[start, end]``,
-    and must have positive prices and no duplicate dates."""
+    """Load a daily index CSV and add ``log_return``.
+
+    Two layouts are accepted. (1) A flat file with columns ``Date`` and
+    ``Adj Close`` (a public mirror of the Yahoo Finance history, or a
+    classic Yahoo download that also carries Open / High / Low / Close /
+    Volume). (2) The current Yahoo Finance ``^GSPC`` export, whose first
+    column is headed ``Price`` with two extra header rows (``Ticker`` and
+    ``Date``) below it; those rows are dropped and the first column is
+    treated as the date. If ``Adj Close`` is absent ``Close`` is used (for
+    a price index the two coincide). Rows are sorted by date, restricted to
+    ``[start, end]``, and must have positive prices and no duplicate dates.
+    """
     df = pd.read_csv(path)
+    if date_column not in df.columns and "Price" in df.columns:
+        df = df.rename(columns={"Price": date_column})      # current Yahoo export
+    if price_column not in df.columns and price_column == "Adj Close" and "Close" in df.columns:
+        price_column = "Close"
     if date_column not in df.columns or price_column not in df.columns:
         raise ValueError(f"{path}: expected columns {date_column!r} and {price_column!r}, got {list(df.columns)}")
     df = df[[date_column, price_column]].rename(columns={date_column: "Date", price_column: "Adj Close"})
-    df["Date"] = pd.to_datetime(df["Date"])
+    df["Date"] = pd.to_datetime(df["Date"], errors="coerce")  # non-date header rows become NaT
+    df["Adj Close"] = pd.to_numeric(df["Adj Close"], errors="coerce")
     df = df.dropna().sort_values("Date").reset_index(drop=True)
+    if df.empty:
+        raise ValueError(f"{path}: no usable rows")
     if start is not None:
         df = df[df["Date"] >= pd.Timestamp(start)]
     if end is not None:

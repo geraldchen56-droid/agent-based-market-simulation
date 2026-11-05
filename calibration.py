@@ -398,16 +398,33 @@ def stage_report(cfg: Mapping[str, Any], targets: Mapping[str, Any], out: Path, 
 
     # Validation: |r| autocorrelation decay to lag 50, real vs simulated.
     lags = list(range(1, 51))
-    real_df = metrics.load_index_csv(Path(__file__).parent / cal["real_data"]["path"],
-                                     cal["real_data"]["start"], cal["real_data"]["end"])
-    real_r = real_df["log_return"].to_numpy()[1:]
-    real_acf = metrics.abs_autocorrelations(real_r, lags)
+    real_acf = real_abs_acf(cfg, out, lags)
     sim_acf = np.array([[metrics.autocorrelation(np.abs(metrics.log_returns(metrics.analysed_closes(r.days, burn_in))), k)
                          for k in lags] for r in results])
     val = pd.DataFrame({"lag": lags, "real": [real_acf[k] for k in lags],
                         "sim_mean": sim_acf.mean(axis=0), "sim_sd": sim_acf.std(axis=0, ddof=1)})
     val.to_csv(out / "validation_abs_acf.csv", index=False)
     _plot_abs_acf(val, out / "validation_abs_acf.png")
+
+
+def real_abs_acf(cfg: Mapping[str, Any], out: Path, lags: Sequence[int]) -> Dict[int, float]:
+    """Absolute-return autocorrelation of the real series at ``lags``. Read
+    from the index CSV when it is present (``data/*.csv`` is not tracked);
+    otherwise from the ``real`` column of an earlier
+    ``validation_abs_acf.csv``, which holds the same numbers."""
+    cal = cfg["calibration"]
+    csv_path = Path(__file__).parent / cal["real_data"]["path"]
+    if csv_path.exists():
+        real_df = metrics.load_index_csv(csv_path, cal["real_data"]["start"], cal["real_data"]["end"])
+        return metrics.abs_autocorrelations(real_df["log_return"].to_numpy()[1:], lags)
+    stored = out / "validation_abs_acf.csv"
+    if not stored.exists():
+        raise FileNotFoundError(f"{csv_path} is missing and {stored} holds no stored real ACF")
+    prev = pd.read_csv(stored).set_index("lag")["real"]
+    missing = [k for k in lags if k not in prev.index]
+    if missing:
+        raise ValueError(f"{stored} lacks lags {missing}")
+    return {int(k): float(prev[k]) for k in lags}
 
 
 def _run_only(args: Tuple[Dict[str, Any], int, int]):

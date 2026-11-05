@@ -1,0 +1,694 @@
+"""Phase 4: how the share of trend-followers drives crash frequency.
+
+Design (approved protocol)
+--------------------------
+All calibrated parameters are held at their Phase 3b values. Only the
+population mix changes.
+
+* **Main sweep.** The trend-follower share runs from 0% to 60% in steps of
+  5%. The share is the fraction of the *non-noise* pool (fundamentalists
+  plus trend-followers, 100 agents at the baseline): trend-followers
+  replace fundamentalists one for one and the 100 noise traders are kept,
+  so the baseline 50 / 50 / 100 population is the 50% point. (A share of the
+  whole population cannot reach 60% while replacing only fundamentalists.)
+* **Robustness sweep.** The same *numbers* of trend-followers (0, 10, ...,
+  60) replace noise traders instead, with the 50 fundamentalists kept, so
+  the two sweeps differ only in whom the trend-followers displace.
+* ``n_seeds`` seeds per share level (100 by default), runs of ``n_days``
+  days with the first ``burn_in_days`` discarded, the *same* seeds at every
+  level (common random numbers; because the population size or mix differs
+  the random streams diverge after the first draw, so the pairing reduces
+  but does not remove seed noise between levels).
+
+Outcomes per run (then per level: mean and 95% bootstrap confidence
+interval across seeds): crashes per 1,000 days at the 15% / 20-day
+definition (10% and 20% as robustness), mean crash depth and duration,
+maximum drawdown, volatility, excess kurtosis, lag-1 return
+autocorrelation, mean absolute mispricing ``|log p - log f|``, and the
+undefined-mid fraction.
+
+Analysis
+--------
+* **Regression.** A Poisson regression of the crash count per run on the
+  share, ``log E[count] = a + b * share``; the effect size is the rate
+  ratio per ten percentage points, ``exp(0.1 b)``. The Pearson dispersion
+  (chi-squared over degrees of freedom) is reported; when it exceeds
+  ``overdispersion_limit`` a negative-binomial (NB2) regression is fitted
+  by maximum likelihood and reported instead (both are kept in the table).
+* **Nonlinearity.** The linear model is compared with a quadratic one and
+  with a hinge (piecewise-linear) model whose knot is chosen by maximum
+  likelihood among the interior share levels. Likelihood-ratio statistics
+  are reported; the hinge statistic is not chi-squared distributed because
+  the knot is searched, so the knot's location is also bootstrapped across
+  seeds. "Where crash risk accelerates" is the hinge knot when the hinge
+  beats the linear model and the slope beyond the knot is larger.
+* **Mechanism.** Inside each crash window (peak day to trough day) the net
+  demand of each agent type (signed submitted order quantity) is compared
+  with its net demand on ordinary days, and the fall of the fundamental over
+  the window is compared with the fall of the price. A crash "starts with a
+  fundamental shock amplified by trend-followers" when the fundamental
+  fell, the price fell by more, and trend-followers were net sellers while
+  fundamentalists were net buyers.
+* **Realism.** A share level "matches the S&P 500" when every calibration
+  moment is within ``stylised_fact_tolerance_se`` bootstrap standard errors
+  of the real moment and the undefined-mid fraction is below the
+  calibration limit.
+
+Outputs go to ``results/phase4_*.csv`` and ``.png``; everything is
+reproducible from ``config.yaml`` and the seeds.
+"""
+
+from __future__ import annotations
+
+import argparse
+import copy
+import json
+import math
+import time
+from multiprocessing import Pool
+from pathlib import Path
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+
+import numpy as np
+import pandas as pd
+from scipy import optimize, special, stats
+
+import metrics
+from config import DEFAULT_CONFIG_PATH, load_config
+from market import run_simulation
+
+RESULTS_DIR = Path(__file__).with_name("results")
+AGENT_TYPES = ("fundamentalist", "trend_follower", "noise_trader")
+OUTCOMES: List[str] = [
+    "crashes_per_1000_days", "crashes_per_1000_days_thr10", "crashes_per_1000_days_thr20",
+    "n_crashes", "mean_crash_drawdown", "mean_crash_duration", "max_drawdown",
+    "volatility", "excess_kurtosis", "ac_r_1", "ac_abs_1", "ac_abs_5", "ac_abs_10", "ac_abs_20",
+    "hill_tail_index", "mean_abs_mispricing", "undefined_mid_fraction",
+]
+
+
+# -- population -----------------------------------------------------------------
+
+
+def population_for_share(cfg: Mapping[str, Any], share: float, replace: str) -> Dict[str, Any]:
+    """Config with the trend-follower share set to ``share``.
+
+    ``replace = "fundamentalist"``: the non-noise pool (fundamentalists +
+    trend-followers at the baseline) is split ``share`` / ``1 - share``;
+    noise traders unchanged. ``replace = "noise_trader"``: the same number
+    of trend-followers is taken from the noise traders; fundamentalists
+    unchanged. ``share`` is relative to the baseline non-noise pool in both
+    cases, so a given share means the same number of trend-followers.
+    """
+    if not 0.0 <= share <= 1.0:
+        raise ValueError(f"share must lie in [0, 1], got {share}")
+    if replace not in ("fundamentalist", "noise_trader"):
+        raise ValueError(f"replace must be 'fundamentalist' or 'noise_trader', got {replace!r}")
+    c = copy.deepcopy(dict(cfg))
+    a = c["agents"]
+    n_f0, n_t0, n_n0 = (int(a[t]["count"]) for t in AGENT_TYPES)
+    pool = n_f0 + n_t0
+    n_tf = int(round(share * pool))
+    if replace == "fundamentalist":
+        n_f, n_n = pool - n_tf, n_n0
+    else:
+        n_f, n_n = n_f0, n_n0 - n_tf
+    if min(n_f, n_n) < 0:
+        raise ValueError(f"share {share} replacing {replace} gives a negative count")
+    a["fundamentalist"]["count"] = n_f
+    a["trend_follower"]["count"] = n_tf
+    a["noise_trader"]["count"] = n_n
+    return c
+
+
+# -- one run ----------------------------------------------------------------------
+
+
+def daily_net_demand(ticks: pd.DataFrame) -> pd.DataFrame:
+    """Signed submitted order quantity per day and agent type (buy +, sell -),
+    one column per type, zero where a type did not act."""
+    flow = ticks["order_sign"] * ticks["order_quantity"]
+    table = flow.astype(float).groupby([ticks["day"], ticks["agent_type"]]).sum().unstack(fill_value=0.0)
+    for t in AGENT_TYPES:
+        if t not in table.columns:
+            table[t] = 0.0
+    return table[list(AGENT_TYPES)].astype(float)
+
+
+def mean_abs_mispricing(closes: np.ndarray, fundamentals: np.ndarray) -> float:
+    """Mean of ``|log p_t - log f_t|`` over days with a defined close
+    (closes forward filled first, as in the return calculation)."""
+    p = pd.Series(np.asarray(closes, dtype=float)).ffill().to_numpy()
+    f = np.asarray(fundamentals, dtype=float)
+    ok = ~np.isnan(p)
+    if not ok.any():
+        return float("nan")
+    return float(np.mean(np.abs(np.log(p[ok]) - np.log(f[ok]))))
+
+
+def crash_records(closes: np.ndarray, fundamentals: np.ndarray, net: pd.DataFrame,
+                  threshold: float, window: int, lead_days: int = 3) -> List[Dict[str, float]]:
+    """One record per crash episode: price and fundamental log change from
+    peak to trough, net demand by type over the window and over its first
+    ``lead_days`` days (per day), and the window length in days. ``net`` is
+    indexed like ``closes`` (analysed days)."""
+    p = pd.Series(np.asarray(closes, dtype=float)).ffill().to_numpy()
+    f = np.asarray(fundamentals, dtype=float)
+    out = []
+    for ep in metrics.detect_crashes(p, threshold, window):
+        b = ep.trough
+        # The detector dates the peak at the first day of a plateau; the fall
+        # starts on the last day at the peak price, so use that day.
+        a = ep.peak + int(np.flatnonzero(p[ep.peak:b + 1] == p[ep.peak])[-1])
+        span = max(1, b - a)
+        win = net.iloc[a:b + 1]
+        lead = net.iloc[a:min(b, a + lead_days) + 1]
+        rec = {
+            "peak_day": float(a), "trough_day": float(b), "duration_days": float(b - a),
+            "drawdown": float(ep.drawdown),
+            "dlog_price": float(math.log(p[b] / p[a])),
+            "dlog_fundamental": float(math.log(f[b] / f[a])),
+            "dlog_fundamental_pre": float(math.log(f[a] / f[max(0, a - window)])),
+        }
+        for t in AGENT_TYPES:
+            rec[f"{t}_net_per_day"] = float(win[t].sum() / (span + 1))
+            rec[f"{t}_net_lead_per_day"] = float(lead[t].mean())
+        out.append(rec)
+    return out
+
+
+def run_one(args: Tuple[Dict[str, Any], int, int, int, Dict[str, Any], bool]) -> Dict[str, Any]:
+    """Simulate one seed and reduce it to the per-run outcomes, the crash
+    records and (optionally) the daily close / fundamental path."""
+    cfg, seed, n_days, burn_in, crash, keep_path = args
+    result = run_simulation(cfg, seed, n_days)
+    days = result.days.iloc[burn_in:].reset_index(drop=True)
+    closes = days["close"].to_numpy(dtype=float)
+    fund = days["fundamental_close"].to_numpy(dtype=float)
+    kw = dict(crash_threshold=crash["threshold"], crash_window=crash["window_days"],
+              robustness_thresholds=crash["robustness_thresholds"], hill_fraction=crash["hill_tail_fraction"])
+    m = metrics.moments_from_result(result, burn_in, **kw)
+    net = daily_net_demand(result.ticks)
+    net = net.reindex(range(burn_in, burn_in + len(days)), fill_value=0.0).reset_index(drop=True)
+    recs = crash_records(closes, fund, net, crash["threshold"], crash["window_days"])
+    m["mean_crash_duration"] = float(np.mean([r["duration_days"] for r in recs])) if recs else float("nan")
+    m["mean_abs_mispricing"] = mean_abs_mispricing(closes, fund)
+    for t in AGENT_TYPES:
+        m[f"{t}_net_per_day_all"] = float(net[t].mean())
+    out: Dict[str, Any] = {"moments": m, "crashes": recs}
+    if keep_path:
+        out["path"] = {"close": closes.tolist(), "fundamental": fund.tolist()}
+    return out
+
+
+# -- sweeps ---------------------------------------------------------------------
+
+
+def run_sweep(cfg: Mapping[str, Any], shares: Sequence[float], replace: str, seeds: Sequence[int],
+              pool: Optional[Pool] = None, path_seed: Optional[int] = None,
+              verbose: bool = True) -> Tuple[pd.DataFrame, pd.DataFrame, Dict[float, Dict[str, list]]]:
+    """Run every (share, seed) pair. Returns the per-run outcome table, the
+    pooled crash records (with share and seed) and the example paths."""
+    an = cfg["analysis"]
+    crash = dict(an["crash"], hill_tail_fraction=an["hill_tail_fraction"])
+    n_days, burn_in = int(an["n_days"]), int(an["burn_in_days"])
+    rows, recs, paths = [], [], {}
+    for share in shares:
+        c = population_for_share(cfg, share, replace)
+        counts = {t: c["agents"][t]["count"] for t in AGENT_TYPES}
+        t0 = time.time()
+        jobs = [(c, int(s), n_days, burn_in, crash, s == path_seed) for s in seeds]
+        outs = pool.map(run_one, jobs) if pool is not None else [run_one(j) for j in jobs]
+        for s, o in zip(seeds, outs):
+            row = {"share": float(share), "replace": replace, "seed": int(s), **counts, **o["moments"]}
+            rows.append(row)
+            for r in o["crashes"]:
+                recs.append({"share": float(share), "seed": int(s), **r})
+            if "path" in o:
+                paths[float(share)] = o["path"]
+        if verbose:
+            rate = np.mean([o["moments"]["crashes_per_1000_days"] for o in outs])
+            print(f"{replace:>14} share {share:.2f} {counts} crashes/1000d {rate:.2f} "
+                  f"({time.time() - t0:.0f}s)", flush=True)
+    return pd.DataFrame(rows), pd.DataFrame(recs), paths
+
+
+# -- summaries --------------------------------------------------------------------
+
+
+def bootstrap_ci(x: np.ndarray, n_boot: int = 2000, seed: int = 0, level: float = 0.95) -> Tuple[float, float]:
+    """Percentile bootstrap interval for the mean of ``x`` (NaNs dropped)."""
+    x = np.asarray(x, dtype=float)
+    x = x[~np.isnan(x)]
+    if len(x) == 0:
+        return float("nan"), float("nan")
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, len(x), size=(n_boot, len(x)))
+    means = x[idx].mean(axis=1)
+    lo, hi = np.quantile(means, [(1 - level) / 2, 1 - (1 - level) / 2])
+    return float(lo), float(hi)
+
+
+def summarise(by_seed: pd.DataFrame, outcomes: Iterable[str] = OUTCOMES, n_boot: int = 2000,
+              seed: int = 0) -> pd.DataFrame:
+    """Per share level: mean, across-seed sd and 95% bootstrap CI of each outcome."""
+    rows = []
+    for share, g in by_seed.groupby("share", sort=True):
+        row: Dict[str, float] = {"share": float(share), "n_seeds": int(len(g))}
+        for t in AGENT_TYPES:
+            if t in g.columns:
+                row[t] = int(g[t].iloc[0])
+        for k in outcomes:
+            if k not in g.columns:
+                continue
+            x = g[k].to_numpy(dtype=float)
+            lo, hi = bootstrap_ci(x, n_boot, seed)
+            row[f"{k}_mean"] = float(np.nanmean(x)) if np.isfinite(x).any() else float("nan")
+            row[f"{k}_sd"] = float(np.nanstd(x, ddof=1)) if np.isfinite(x).sum() > 1 else float("nan")
+            row[f"{k}_lo"], row[f"{k}_hi"] = lo, hi
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+# -- count regressions ------------------------------------------------------------
+
+
+def _design(share: np.ndarray, model: str, knot: Optional[float] = None) -> np.ndarray:
+    s = np.asarray(share, dtype=float)
+    cols = [np.ones_like(s), s]
+    if model == "quadratic":
+        cols.append(s * s)
+    elif model == "hinge":
+        if knot is None:
+            raise ValueError("hinge model needs a knot")
+        cols.append(np.maximum(0.0, s - knot))
+    elif model != "linear":
+        raise ValueError(f"unknown model {model!r}")
+    return np.column_stack(cols)
+
+
+def _poisson_loglik(beta: np.ndarray, X: np.ndarray, y: np.ndarray) -> float:
+    eta = X @ beta
+    return float(np.sum(y * eta - np.exp(eta) - special.gammaln(y + 1)))
+
+
+def _fit_poisson(X: np.ndarray, y: np.ndarray, beta0: np.ndarray, max_iter: int = 100, tol: float = 1e-10):
+    """Newton-Raphson (iteratively reweighted least squares) for the Poisson
+    log-linear model; returns coefficients, covariance and convergence."""
+    beta = beta0.copy()
+    converged = False
+    for _ in range(max_iter):
+        mu = np.exp(X @ beta)
+        grad = X.T @ (y - mu)
+        hess = X.T @ (X * mu[:, None])
+        step = np.linalg.solve(hess + 1e-12 * np.eye(len(beta)), grad)
+        # Halve the step while the likelihood does not improve.
+        ll0 = _poisson_loglik(beta, X, y)
+        t = 1.0
+        while t > 1e-6 and _poisson_loglik(beta + t * step, X, y) < ll0:
+            t /= 2
+        beta = beta + t * step
+        if np.max(np.abs(t * step)) < tol:
+            converged = True
+            break
+    mu = np.exp(X @ beta)
+    cov = np.linalg.pinv(X.T @ (X * mu[:, None]))
+    return beta, cov, converged
+
+
+def _nb_loglik(params: np.ndarray, X: np.ndarray, y: np.ndarray) -> float:
+    """NB2 log-likelihood with ``var = mu + alpha mu^2``; ``params`` are the
+    coefficients followed by ``log alpha``."""
+    beta, log_alpha = params[:-1], params[-1]
+    r = math.exp(-log_alpha)
+    mu = np.exp(X @ beta)
+    return float(np.sum(special.gammaln(y + r) - special.gammaln(r) - special.gammaln(y + 1)
+                        + r * np.log(r / (r + mu)) + y * np.log(mu / (r + mu))))
+
+
+def _nb_grad(params: np.ndarray, X: np.ndarray, y: np.ndarray) -> np.ndarray:
+    beta, log_alpha = params[:-1], params[-1]
+    r = math.exp(-log_alpha)
+    mu = np.exp(X @ beta)
+    g_beta = X.T @ ((y - mu) * r / (r + mu))
+    dl_dr = np.sum(special.digamma(y + r) - special.digamma(r) + np.log(r / (r + mu)) + (mu - y) / (r + mu))
+    return np.append(g_beta, -r * dl_dr)  # d r / d log alpha = -r
+
+
+def fit_count_model(share: np.ndarray, counts: np.ndarray, family: str = "poisson", model: str = "linear",
+                    knot: Optional[float] = None, with_se: bool = True) -> Dict[str, Any]:
+    """Maximum-likelihood fit of ``log E[count] = X beta`` with a Poisson or
+    NB2 likelihood. Returns coefficients, standard errors (inverse observed
+    information), log-likelihood, Pearson dispersion and, for the slope,
+    the rate ratio per ten percentage points of share."""
+    X = _design(share, model, knot)
+    y = np.asarray(counts, dtype=float)
+    k = X.shape[1]
+    beta0 = np.zeros(k)
+    beta0[0] = math.log(max(y.mean(), 1e-3))
+    if family == "poisson":
+        params, cov, converged = _fit_poisson(X, y, beta0)
+        loglik = _poisson_loglik(params, X, y)
+        mu = np.exp(X @ params)
+        alpha = 0.0
+    elif family == "negative_binomial":
+        beta_p, _, _ = _fit_poisson(X, y, beta0)
+        start = np.append(beta_p, math.log(0.5))
+        res = optimize.minimize(lambda p: -_nb_loglik(p, X, y), start, jac=lambda p: -_nb_grad(p, X, y),
+                                method="L-BFGS-B", options=dict(maxiter=500, gtol=1e-8))
+        params = res.x
+        converged = bool(res.success)
+        loglik = -res.fun
+        # Numerical Hessian of the negative log-likelihood for standard errors.
+        if with_se:
+            hess = _numerical_hessian(lambda p: -_nb_loglik(p, X, y), params)
+            cov = np.linalg.pinv(hess)
+        else:
+            cov = np.full((len(params), len(params)), np.nan)
+        alpha = math.exp(params[-1])
+        mu = np.exp(X @ params[:-1])
+    else:
+        raise ValueError(f"unknown family {family!r}")
+    var = mu + alpha * mu * mu
+    dispersion = float(np.sum((y - mu) ** 2 / var) / max(1, len(y) - k))
+    coef = params[:k]
+    se = np.sqrt(np.clip(np.diag(cov)[:k], 0, None))
+    names = ["intercept", "share"] + (["share_sq"] if model == "quadratic" else ["hinge"] if model == "hinge" else [])
+    out: Dict[str, Any] = {
+        "family": family, "model": model, "knot": knot, "loglik": float(loglik), "n": int(len(y)),
+        "dispersion": dispersion, "alpha": float(alpha), "converged": bool(converged),
+        "coef": {n: float(c) for n, c in zip(names, coef)}, "se": {n: float(s) for n, s in zip(names, se)},
+    }
+    b, sb = out["coef"]["share"], out["se"]["share"]
+    out["rate_ratio_per_10pp"] = _safe_exp(0.1 * b)
+    out["rate_ratio_per_10pp_ci"] = [_safe_exp(0.1 * (b - 1.96 * sb)), _safe_exp(0.1 * (b + 1.96 * sb))]
+    out["share_z"] = b / sb if sb > 0 and np.isfinite(sb) else float("nan")
+    out["share_p"] = float(2 * stats.norm.sf(abs(out["share_z"]))) if np.isfinite(out["share_z"]) else float("nan")
+    if model == "hinge":
+        c = out["coef"]["hinge"]
+        out["slope_before_knot"], out["slope_after_knot"] = b, b + c
+    return out
+
+
+def _safe_exp(x: float) -> float:
+    return float(np.exp(x)) if np.isfinite(x) and x < 700 else float("nan") if not np.isfinite(x) else float("inf")
+
+
+def _numerical_hessian(fun, x: np.ndarray, h: float = 1e-4) -> np.ndarray:
+    n = len(x)
+    H = np.zeros((n, n))
+    f0 = fun(x)
+    for i in range(n):
+        for j in range(i, n):
+            ei, ej = np.zeros(n), np.zeros(n)
+            ei[i], ej[j] = h, h
+            fpp = fun(x + ei + ej)
+            fpm = fun(x + ei - ej)
+            fmp = fun(x - ei + ej)
+            fmm = fun(x - ei - ej)
+            H[i, j] = H[j, i] = (fpp - fpm - fmp + fmm) / (4 * h * h)
+    return H
+
+
+def regression_analysis(by_seed: pd.DataFrame, overdispersion_limit: float = 1.5,
+                        n_boot: int = 500, seed: int = 0) -> Dict[str, Any]:
+    """Poisson (and, if overdispersed, negative-binomial) regressions of the
+    crash count on the share, the quadratic and hinge comparisons and a
+    seed bootstrap of the hinge knot."""
+    s = by_seed["share"].to_numpy(dtype=float)
+    y = by_seed["n_crashes"].to_numpy(dtype=float)
+    levels = np.unique(s)
+    knots = levels[1:-1] if len(levels) > 2 else levels
+    poisson = fit_count_model(s, y, "poisson", "linear")
+    out: Dict[str, Any] = {"poisson_linear": poisson}
+    family = "poisson"
+    if poisson["dispersion"] > overdispersion_limit:
+        family = "negative_binomial"
+        out["negative_binomial_linear"] = fit_count_model(s, y, family, "linear")
+    out["family_used"] = family
+    linear = out[f"{family}_linear"] if family == "negative_binomial" else poisson
+    quad = fit_count_model(s, y, family, "quadratic")
+    hinges = [fit_count_model(s, y, family, "hinge", float(k)) for k in knots]
+    best = max(hinges, key=lambda h: h["loglik"])
+    out["quadratic"] = quad
+    out["hinge"] = best
+    out["hinge_by_knot"] = {str(h["knot"]): h["loglik"] for h in hinges}
+    lr_quad = 2 * (quad["loglik"] - linear["loglik"])
+    lr_hinge = 2 * (best["loglik"] - linear["loglik"])
+    out["lr_quadratic"] = {"statistic": float(lr_quad), "p_chi2_1": float(stats.chi2.sf(max(lr_quad, 0), 1))}
+    out["lr_hinge"] = {"statistic": float(lr_hinge), "p_chi2_1_nominal": float(stats.chi2.sf(max(lr_hinge, 0), 1)),
+                       "note": "knot searched over interior levels; nominal p-value is anti-conservative"}
+    # Seed bootstrap of the knot location.
+    rng = np.random.default_rng(seed)
+    seeds = by_seed["seed"].unique()
+    knot_draws = []
+    for _ in range(n_boot):
+        pick = rng.choice(seeds, size=len(seeds), replace=True)
+        sub = pd.concat([by_seed[by_seed["seed"] == p] for p in pick])
+        ss, yy = sub["share"].to_numpy(dtype=float), sub["n_crashes"].to_numpy(dtype=float)
+        ll = [_hinge_loglik_fast(ss, yy, float(k), family) for k in knots]
+        knot_draws.append(float(knots[int(np.argmax(ll))]))
+    out["hinge_knot_bootstrap"] = {
+        "median": float(np.median(knot_draws)),
+        "ci95": [float(np.quantile(knot_draws, 0.025)), float(np.quantile(knot_draws, 0.975))],
+        "distribution": {str(k): float(np.mean(np.isclose(knot_draws, k))) for k in knots},
+    }
+    accelerates = bool(lr_hinge > stats.chi2.isf(0.05, 1) and best["slope_after_knot"] > best["slope_before_knot"])
+    out["acceleration"] = {
+        "detected": accelerates,
+        "knot": best["knot"] if accelerates else None,
+        "slope_before": best["slope_before_knot"], "slope_after": best["slope_after_knot"],
+    }
+    return out
+
+
+def _hinge_loglik_fast(s: np.ndarray, y: np.ndarray, knot: float, family: str) -> float:
+    return fit_count_model(s, y, family, "hinge", knot, with_se=False)["loglik"]
+
+
+# -- mechanism --------------------------------------------------------------------
+
+
+def mechanism_table(crashes: pd.DataFrame, by_seed: pd.DataFrame, n_boot: int = 2000, seed: int = 0) -> pd.DataFrame:
+    """Per share level: what happens inside crash windows. Means over pooled
+    crashes with a seed-cluster bootstrap CI for the key quantities, plus the
+    share of crashes that fit the "fundamental shock amplified by
+    trend-followers" pattern and each type's net demand on all days."""
+    rows = []
+    for share, g in by_seed.groupby("share", sort=True):
+        c = crashes[crashes["share"] == share] if len(crashes) else crashes
+        row: Dict[str, float] = {"share": float(share), "n_crashes": int(len(c)), "n_seeds": int(len(g))}
+        for t in AGENT_TYPES:
+            row[f"{t}_net_per_day_all_days"] = float(g[f"{t}_net_per_day_all"].mean())
+        if len(c) == 0:
+            rows.append(row)
+            continue
+        keys = ["dlog_price", "dlog_fundamental", "dlog_fundamental_pre", "duration_days"] + \
+               [f"{t}_net_per_day" for t in AGENT_TYPES] + [f"{t}_net_lead_per_day" for t in AGENT_TYPES]
+        for k in keys:
+            row[f"{k}_mean"] = float(c[k].mean())
+        # Amplification: price fall relative to fundamental fall (ratio of means).
+        row["amplification_ratio"] = float(c["dlog_price"].mean() / c["dlog_fundamental"].mean()) \
+            if c["dlog_fundamental"].mean() < 0 else float("nan")
+        fund_fell = c["dlog_fundamental"] < 0
+        price_more = c["dlog_price"] < c["dlog_fundamental"]
+        tf_sell = c["trend_follower_net_per_day"] < 0
+        f_buy = c["fundamentalist_net_per_day"] > 0
+        row["frac_fundamental_fell"] = float(fund_fell.mean())
+        row["frac_price_fell_more_than_fundamental"] = float(price_more.mean())
+        row["frac_trend_followers_net_sellers"] = float(tf_sell.mean())
+        row["frac_fundamentalists_net_buyers"] = float(f_buy.mean())
+        row["frac_shock_amplified_pattern"] = float((fund_fell & price_more & tf_sell & f_buy).mean())
+        # Cluster bootstrap over seeds for the two headline means.
+        rng = np.random.default_rng(seed)
+        seeds = c["seed"].unique()
+        for k in ("dlog_fundamental", "trend_follower_net_per_day", "fundamentalist_net_per_day"):
+            draws = []
+            for _ in range(n_boot):
+                pick = rng.choice(seeds, size=len(seeds), replace=True)
+                vals = np.concatenate([c.loc[c["seed"] == p, k].to_numpy() for p in pick])
+                draws.append(vals.mean())
+            row[f"{k}_lo"], row[f"{k}_hi"] = (float(np.quantile(draws, q)) for q in (0.025, 0.975))
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+# -- realism ------------------------------------------------------------------------
+
+
+def stylised_fact_flags(summary: pd.DataFrame, targets: Mapping[str, Any], tolerance_se: float = 3.0,
+                        max_undefined_mid: float = 0.02) -> pd.DataFrame:
+    """Which share levels still match the S&P 500: each calibration moment
+    within ``tolerance_se`` standard errors, and undefined mid under the
+    limit. ``targets`` is the ``real_moments.json`` structure."""
+    rows = []
+    for _, r in summary.iterrows():
+        row: Dict[str, Any] = {"share": r["share"]}
+        ok_all = True
+        for k in metrics.CALIBRATION_MOMENTS:
+            gap = (r[f"{k}_mean"] - targets["moments"][k]) / targets["se"][k]
+            row[f"gap_{k}"] = float(gap)
+            row[f"ok_{k}"] = bool(abs(gap) <= tolerance_se)
+            ok_all &= row[f"ok_{k}"]
+        row["ok_undefined_mid"] = bool(r["undefined_mid_fraction_mean"] <= max_undefined_mid)
+        row["matches_sp500"] = bool(ok_all and row["ok_undefined_mid"])
+        row["n_moments_matched"] = int(sum(row[f"ok_{k}"] for k in metrics.CALIBRATION_MOMENTS))
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+# -- figures ------------------------------------------------------------------------
+
+# Okabe-Ito, colour-blind safe; fixed assignment by entity.
+COLOURS = {"main": "#0072B2", "robustness": "#D55E00", "real": "#000000", "fundamental": "#999999",
+           "close": "#0072B2"}
+
+
+def _ax_style(ax) -> None:
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.grid(axis="y", color="#dddddd", lw=0.6)
+    ax.set_axisbelow(True)
+
+
+def plot_rate_vs_share(main: pd.DataFrame, robust: pd.DataFrame, real_rate: float, path: Path,
+                       key: str = "crashes_per_1000_days", ylabel: str = "Crashes per 1,000 days (15% in 20 days)") -> None:
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    fig, axes = plt.subplots(1, 2, figsize=(10, 4), sharey=True)
+    for ax, (name, df) in zip(axes, (("main", main), ("robustness", robust))):
+        x = 100 * df["share"]
+        ax.fill_between(x, df[f"{key}_lo"], df[f"{key}_hi"], color=COLOURS[name], alpha=0.2, lw=0,
+                        label="95% bootstrap CI")
+        ax.plot(x, df[f"{key}_mean"], color=COLOURS[name], lw=2, marker="o", ms=4, label="Model mean over seeds")
+        if np.isfinite(real_rate):
+            ax.axhline(real_rate, color=COLOURS["real"], lw=1, ls="--", label="S&P 500, 1990-2025")
+        ax.set_xlabel("Trend-follower share of the non-noise pool (%)")
+        ax.set_title("Replacing fundamentalists" if name == "main" else "Replacing noise traders (robustness)")
+        _ax_style(ax)
+    axes[0].set_ylabel(ylabel)
+    axes[0].legend(frameon=False, loc="upper left")
+    fig.tight_layout()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+def plot_example_paths(paths: Mapping[float, Mapping[str, list]], shares: Sequence[float], path: Path,
+                       seed: int) -> None:
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    shares = [s for s in shares if s in paths]
+    fig, axes = plt.subplots(len(shares), 1, figsize=(9, 2.6 * len(shares)), sharex=True)
+    axes = np.atleast_1d(axes)
+    for ax, s in zip(axes, shares):
+        close = np.array(paths[s]["close"], dtype=float)
+        fund = np.array(paths[s]["fundamental"], dtype=float)
+        ax.plot(fund, color=COLOURS["fundamental"], lw=1, ls="--", label="Fundamental value")
+        ax.plot(close, color=COLOURS["close"], lw=1, label="Daily close")
+        ax.set_title(f"Trend-follower share {100 * s:.0f}% (seed {seed})", loc="left", fontsize=10)
+        ax.set_ylabel("Price")
+        _ax_style(ax)
+    axes[0].legend(frameon=False, loc="upper left")
+    axes[-1].set_xlabel("Analysed day")
+    fig.tight_layout()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+# -- driver -------------------------------------------------------------------------
+
+
+def run_phase4(cfg: Mapping[str, Any], out: Path, workers: int = 4, n_seeds: Optional[int] = None,
+               verbose: bool = True) -> Dict[str, Any]:
+    """Run both sweeps and every analysis; write ``phase4_*`` files to ``out``."""
+    ex = cfg["experiments"]["trend_follower_share"]
+    n_seeds = int(ex["n_seeds"] if n_seeds is None else n_seeds)
+    seeds = list(range(n_seeds))
+    boot = ex["bootstrap"]
+    out.mkdir(parents=True, exist_ok=True)
+    targets_path = out / "real_moments.json"
+    targets = json.loads(targets_path.read_text()) if targets_path.exists() else None
+    real_rate = float(targets["drawdowns"]["crashes_per_1000_days"]) if targets else float("nan")
+
+    pool = Pool(workers) if workers > 1 else None
+    try:
+        sweeps = {}
+        for name in ("main", "robustness"):
+            spec = ex[name]
+            by_seed, crashes, paths = run_sweep(cfg, spec["shares"], spec["replace"], seeds, pool,
+                                                path_seed=int(ex["example_seed"]), verbose=verbose)
+            by_seed.to_csv(out / f"phase4_by_seed_{name}.csv", index=False)
+            crashes.to_csv(out / f"phase4_crashes_{name}.csv", index=False)
+            summary = summarise(by_seed, n_boot=int(boot["n_boot"]), seed=int(boot["seed"]))
+            summary.to_csv(out / f"phase4_{name}.csv", index=False)
+            mech = mechanism_table(crashes, by_seed, n_boot=int(boot["n_boot"]), seed=int(boot["seed"]))
+            mech.to_csv(out / f"phase4_mechanism_{name}.csv", index=False)
+            reg = regression_analysis(by_seed, float(ex["overdispersion_limit"]),
+                                      n_boot=int(ex["knot_bootstrap"]), seed=int(boot["seed"]))
+            (out / f"phase4_regression_{name}.json").write_text(json.dumps(reg, indent=2))
+            flags = None
+            if targets is not None:
+                flags = stylised_fact_flags(summary, targets, float(ex["stylised_fact_tolerance_se"]),
+                                            float(cfg["calibration"]["max_undefined_mid"]))
+                flags.to_csv(out / f"phase4_stylised_facts_{name}.csv", index=False)
+            sweeps[name] = dict(by_seed=by_seed, crashes=crashes, summary=summary, mechanism=mech,
+                                regression=reg, flags=flags, paths=paths)
+    finally:
+        if pool is not None:
+            pool.close()
+            pool.join()
+
+    # Paths (main sweep, example seed) as a long CSV so figures can be rebuilt without rerunning.
+    long = []
+    for s, p in sweeps["main"]["paths"].items():
+        for d, (c, f) in enumerate(zip(p["close"], p["fundamental"])):
+            long.append({"share": s, "day": d, "close": c, "fundamental": f})
+    pd.DataFrame(long).to_csv(out / "phase4_paths_main.csv", index=False)
+
+    plot_rate_vs_share(sweeps["main"]["summary"], sweeps["robustness"]["summary"], real_rate,
+                       out / "phase4_crash_rate_vs_share.png")
+    plot_rate_vs_share(sweeps["main"]["summary"], sweeps["robustness"]["summary"],
+                       float(targets["drawdowns"]["max_drawdown"]) if targets else float("nan"),
+                       out / "phase4_max_drawdown_vs_share.png", key="max_drawdown",
+                       ylabel="Maximum drawdown over 2,000 days")
+    plot_example_paths(sweeps["main"]["paths"], ex["example_shares"], out / "phase4_example_paths.png",
+                       int(ex["example_seed"]))
+    return sweeps
+
+
+def main(argv: Optional[Sequence[str]] = None) -> None:
+    parser = argparse.ArgumentParser(description="Phase 4: trend-follower share experiment.")
+    parser.add_argument("--config", default=str(DEFAULT_CONFIG_PATH))
+    parser.add_argument("--results", default=str(RESULTS_DIR))
+    parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--seeds", type=int, default=None, help="override experiments.trend_follower_share.n_seeds")
+    args = parser.parse_args(argv)
+    cfg = load_config(args.config)
+    t0 = time.time()
+    sweeps = run_phase4(cfg, Path(args.results), args.workers, args.seeds)
+    cols = ["share", "fundamentalist", "trend_follower", "noise_trader", "crashes_per_1000_days_mean",
+            "crashes_per_1000_days_lo", "crashes_per_1000_days_hi", "max_drawdown_mean", "ac_r_1_mean",
+            "undefined_mid_fraction_mean"]
+    with pd.option_context("display.width", 250):
+        for name in ("main", "robustness"):
+            print(f"\n{name} sweep")
+            print(sweeps[name]["summary"][cols].round(4).to_string(index=False))
+            reg = sweeps[name]["regression"]
+            fam = reg["family_used"]
+            lin = reg[f"{fam}_linear"]
+            print(f"{fam}: rate ratio per 10pp = {lin['rate_ratio_per_10pp']:.3f} "
+                  f"CI {lin['rate_ratio_per_10pp_ci']}, dispersion {reg['poisson_linear']['dispersion']:.2f}")
+            print("acceleration:", reg["acceleration"])
+    print(f"done in {time.time() - t0:.0f}s")
+
+
+if __name__ == "__main__":
+    main()

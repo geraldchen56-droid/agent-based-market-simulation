@@ -1,0 +1,46 @@
+{
+  "grid_best": {
+    "reversion_gain": 2.0,
+    "trend_gain": 0.2,
+    "noise_return_std": 0.005,
+    "max_window_days": 40.0,
+    "objective": 344.1657792102947
+  },
+  "nelder_mead": {
+    "evaluations": 80,
+    "converged": false,
+    "message": "Maximum number of function evaluations has been exceeded.",
+    "objective": 287.49187225803877,
+    "fit": 287.49187225803877,
+    "penalty": 0.0
+  },
+  "parameters": {
+    "reversion_gain": 2.094602728231133,
+    "trend_gain": 0.11796832944530548,
+    "noise_return_std": 0.006325488395392048,
+    "max_window_days": 45
+  },
+  "simulated_moments": {
+    "volatility": 0.013430211243698887,
+    "excess_kurtosis": 8.660371569113545,
+    "ac_r_1": 0.31353679934572465,
+    "ac_abs_1": 0.28350495289496663,
+    "ac_abs_5": 0.15479589042877667,
+    "ac_abs_10": 0.13235500681105772,
+    "ac_abs_20": 0.08471389498140379,
+    "hill_tail_index": 2.646417273631803,
+    "ac_abs_30": 0.03260494973893321,
+    "ac_abs_40": 0.026935035238765226,
+    "ac_abs_50": 0.000964295941538779
+  },
+  "standardised_gaps": {
+    "volatility": 2.937309852241898,
+    "excess_kurtosis": -0.8181938781700846,
+    "ac_r_1": 14.88418861687572,
+    "ac_abs_1": 0.16461757250755943,
+    "ac_abs_5": -3.768432518201171,
+    "ac_abs_10": -4.44945276157391,
+    "ac_abs_20": -4.757074586136072
+  },
+  "undefined_mid_fraction": 0.011971666666666667
+}
