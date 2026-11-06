@@ -19,8 +19,8 @@ and circuit breaker moved to Phase 5.
 | 3b | Half-day noise-quote lifetime, Gate A, tolerant data loader, per-tick order flow; drift diagnostic | **Done** (2026-11-06): part 1 2026-11-05; drift diagnostic (`diagnostics.py`, 3b.4); 600-day runs; recalibration (3b.5) |
 | 4 | experiments.py: trend-follower share sweep (main + robustness), count regressions, mechanism, stylised-fact flags, figures | **Done**; rerun 2026-11-06 on the 3b calibration, 400 seeds x 600 days (DESIGN_LOG 4.10-4.11); results unchanged under the Phase 5 code (breaker off, no loss-averse agents). 249 tests pass in the combined suite |
 | 5 | Loss-averse trend-followers (utility choice) and circuit breaker, each with tests | **Done** (2026-11-06, 246 tests pass, 2 skip without the S&P 500 file; DESIGN_LOG "Phase 5 build" 5.1 to 5.9) |
-| 6 | Headline experiment: loss-averse share 0-50% x breaker off/on, 400 seeds, robustness on threshold, halt length, lambda | **Next.** Settings approved 2026-11-06 (see "Gerald's answers before Phase 6") |
-| 7 | plots.py, full README, final documentation | Not started |
+| 6 | Headline experiment: loss-averse share 0-50% x breaker off/on, 400 seeds, robustness on threshold, halt length, lambda | **Done** (2026-11-06; 14,800 runs; 273 tests pass, 2 skip; DESIGN_LOG "Phase 6" 6.1-6.7) |
+| 7 | plots.py, full README, final documentation | **Next.** Not started |
 
 ## Decisions already made (do not re-open without Gerald)
 
@@ -142,6 +142,26 @@ their wealth over a run (60%: 0.295 to 0.270). The S&P 500 rate (0.77)
 sits between 50% and 55%. No level matches every moment; the 50% baseline
 matches 3 of 7. Full write-up: DESIGN_LOG 4.10.
 
+## Phase 6 results in one paragraph (2026-11-06)
+
+Crashes (15% in 20 days) per 1,000 days fall from 0.55 at 0% loss-averse
+to 0.34 at 20% and 0.36 at 30%, then return to 0.64 at 50% (breaker off;
+breaker on 0.51, 0.33, 0.29, 0.63). The pre-registered linear fit finds no
+effect (negative binomial rate ratio per 10 points 1.02, 0.97-1.08; with
+the breaker 1.05, 0.99-1.11); the hinge (knot 30%, bootstrap 20-40%) and
+quadratic fits are far better. Against the `lambda = 1` control at the same
+headcount, loss aversion cuts crashes by 22% pooled (ratio 0.78,
+0.70-0.88) and volatility by 11% at 50% (0.89, 0.87-0.90). By threshold,
+10% drawdowns fall monotonically and 20% crashes rise from 0.08 to 0.27.
+The converted agents leave the market: at 50% they are 12.5% of agents but
+hold 2.5% of shares on average (1.2% at the end) and send 3.4% of orders.
+The circuit breaker has no detectable effect: pooled difference -0.023
+crashes per 1,000 days (-0.052 to 0.005), ratio 0.95 (0.89-1.01); Level 1
+fires 0.75 times per run at 0% and 0.23 at 50%, Level 2 twice in 2,400
+runs, Level 3 never. Robustness cells show the same U; only `halt_25`
+(1.13, 1.02-1.24 against the main breaker) excludes 1, one of eight
+unadjusted comparisons. Full write-up: DESIGN_LOG 6.5.
+
 ## Gerald's answers before Phase 6 (2026-11-06; DESIGN_LOG P.5)
 
 Gerald approved all recommendations:
@@ -167,6 +187,15 @@ Gerald approved all recommendations:
 
 ## Flags for Gerald
 
+* **Phase 6: the share effect is U-shaped, not linear (DESIGN_LOG 6.5).**
+  The approved linear headline is null; the paper leads with the paired
+  effects and the hinge fit. The rise at 40-50% (large crashes, higher
+  mispricing) is reported, not explained.
+* **Phase 6: the treatment shrinks over a run** (6.5 item 3): the paper
+  reports the holdings and order shares next to the headcount share.
+* **Paper:** Section 3.9 uses equation numbers (9a) and (9b); Table 1 does
+  not yet list the loss-averse parameters (`lambda`, `alpha`, `beta`,
+  belief `sigma`, quadrature nodes) or the breaker settings.
 * **Non-stationarity within runs: diagnosed and fixed (DESIGN_LOG 3b.4).**
   Long runs drift because trend-followers lose wealth and the price level
   wanders under fixed cash and shares. Fixed by 600-day runs with four
@@ -228,6 +257,25 @@ Phase 4 (`{name}` is `main` or `robustness`):
 
 `results/cache_phase4/` holds per-level run caches (not committed).
 
+Phase 6:
+
+| File | Content |
+|------|---------|
+| `results/phase6_by_seed_main.csv`, `phase6_by_seed_robustness.csv` | One row per run: cell, share, seed, all outcomes, holdings, orders, halts |
+| `results/phase6_summary.csv` | Per cell and share: mean, sd, 95% bootstrap CI of every outcome; `liquid` flag |
+| `results/phase6_crashes_main.csv` | One row per crash in the main cells, with net order flow of the four types |
+| `results/phase6_regression.json` | Per cell: count regressions (headline liquid, check all levels); main cells add quadratic, hinge, knot bootstrap and the 10% / 20% thresholds |
+| `results/phase6_holdings.csv` | Headcount share vs share of shares held (start, mean, end) and of orders |
+| `results/phase6_halts.csv` | Halts per run by level, days with a halt, halted ticks, per breaker cell |
+| `results/phase6_breaker_effect.csv` | Breaker on minus off, paired by seed, per share and pooled |
+| `results/phase6_loss_aversion_effect.csv` | lambda 2.25 minus lambda 1, paired by seed, per share and pooled |
+| `results/phase6_share_contrast.csv` | 50% minus 0% within each cell, paired |
+| `results/phase6_robustness_paired.csv` | Each robustness cell minus its reference cell (and minus `main_off`) |
+| `results/phase6_crash_thresholds.csv` | Crash rate at 10%, 15%, 20% by share, main cells |
+| `results/phase6_crash_rate_vs_share.png`, `phase6_breaker_effect.png`, `phase6_holdings.png`, `phase6_halts.png`, `phase6_robustness.png` | Figures |
+
+`results/cache_phase6/` holds per-seed run caches (not committed).
+
 ## Extensions (not to be built unless Gerald asks)
 
 * Make `fundamental.daily_volatility` or `order_lifetime_days` free in the
@@ -261,4 +309,6 @@ python metrics.py --seeds 5 --out results/table.csv
 python calibration.py --stage all --workers 2    # about 2 h 40 min on two cores (needs data/sp500_daily.csv for the real stage)
 python experiments.py --sweep all --workers 2    # Phase 4; resumable, about 2 hours on two cores
 python experiments.py --sweep main --regression-only --liquid-only   # refit from saved CSVs
+python experiments.py --phase 6 --stage run --workers 2   # Phase 6; resumable, about 2 h 40 min on two cores
+python experiments.py --phase 6 --stage analyse          # tables and figures from the cache, about 25 s
 ```

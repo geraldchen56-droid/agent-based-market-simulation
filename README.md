@@ -4,10 +4,10 @@ A Python simulation of a limit-order-book stock market used to study how the
 share of loss-averse trend-following traders affects crash frequency and
 severity, and whether a price-based circuit breaker changes that effect.
 
-**Status: Phase 3 of 6 (metrics, real data, calibration) complete.** See
-`PROGRESS.md` for the current state. Loss-averse agents, the circuit
-breaker, experiments and plots are not implemented yet.
-This README is expanded in Phase 6.
+**Status: Phases 1-6 complete (model, calibration, trend-follower sweep,
+loss-averse agents, circuit breaker, headline experiment).** See
+`PROGRESS.md` for the current state and results. Plots from saved results
+(`plots.py`) and the full README come in Phase 7.
 
 ## Setup
 
@@ -53,14 +53,14 @@ It rewrites the four calibrated values in `config.yaml` and fills
 |------|---------|--------|
 | `orderbook.py` | Order types, book sides, price-time matching, fills, cancellation, expiry, trade log | Phase 1, done |
 | `config.py` | Loads and validates `config.yaml` | Phase 2, done |
-| `agents.py` | Base agent and fundamentalist / trend-follower / noise / loss-averse agents | Phase 2 done, 4 |
-| `market.py` | Simulation loop, fundamental value, days, circuit breaker | Phase 2 done, 4 |
+| `agents.py` | Base agent and fundamentalist / trend-follower / noise / loss-averse agents | Phases 2 and 5, done |
+| `market.py` | Simulation loop, fundamental value, days, circuit breaker | Phases 2 and 5, done |
 | `metrics.py` | Returns, stylised-fact metrics, crashes, drawdown, real-data loader | Phase 3, done |
 | `calibration.py` | Method of simulated moments: targets, grid, Nelder-Mead, report | Phase 3, done |
 | `data/` | S&P 500 daily closes 1990-2025 and provenance | Phase 3, done |
-| `results/` | Calibration tables, moment comparison, validation figure | Phase 3, grows |
-| `experiments.py` | Parameter sweeps, seeds, statistics, CSV output | Phase 5 |
-| `plots.py` | Figures from saved results | Phase 6 |
+| `results/` | Calibration, Phase 4 and Phase 6 tables and figures | grows each phase |
+| `experiments.py` | Trend-follower sweep (Phase 4) and loss-averse / circuit-breaker experiment (Phase 6): sweeps, caching, statistics, CSV and figures | Phases 4 and 6, done |
+| `plots.py` | Figures from saved results | Phase 7 |
 | `config.yaml` | All model and experiment parameters | grows each phase |
 | `tests/` | Automated tests | grows each phase |
 | `playable/index.html` | Small Fears: a playable explainer of the model for general readers (simplified, self-contained page) | done |

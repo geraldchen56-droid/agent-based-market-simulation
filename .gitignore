@@ -6,3 +6,4 @@ data/*.csv
 explorer/sweep.json
 results/cache_phase4/
 results/cache_diagnostics/
+results/cache_phase6/

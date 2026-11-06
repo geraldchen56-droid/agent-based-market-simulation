@@ -1698,3 +1698,165 @@ alongside the headcount share, as for wealth in 3b.4; (b) set the belief
 deviation of the trend-followers' one-day price change, so that `r_hat /
 sigma` is of order one; (c) revisit `L_max = 1` first (3b.5 item 3), since
 a longer horizon gives a larger signal.
+
+---
+
+## 2026-11-06 - Phase 6: loss-averse share and circuit-breaker experiment
+
+Built and run to the design Gerald approved in P.5. `experiments.py` gains
+a Phase 6 section and `--phase 6 --stage {run,analyse,all}`; no new
+script. Changed: `experiments.py`, `config.yaml`
+(`experiments.loss_aversion`), `config.py` (validation), `.gitignore`
+(`results/cache_phase6/`). New: `tests/test_phase6.py`. The model is not
+changed; a share-0, breaker-off run is the Phase 4 run at the baseline
+(50% trend-followers), tick for tick (tested, and checked on 20 seeds
+against the saved Phase 4 results).
+
+### 6.1 Cells
+
+| Cell | Breaker | lambda | Level 1-2 halt | Thresholds | Seeds | Compared with |
+|---|---|---|---|---|---|---|
+| `main_off` | off | 2.25 | - | - | 400 | - |
+| `main_on` | on | 2.25 | 4 ticks | 7/13/20% | 400 | `main_off` |
+| `lambda_1` | off | 1 | - | - | 400 | `main_off` |
+| `lambda_1.5`, `lambda_3` | off | 1.5, 3 | - | - | 200 | `main_off` |
+| `halt_0`, `halt_25`, `halt_rest_of_day` | on | 2.25 | 0, 25 ticks, rest of day | 7/13/20% | 200 | `main_on` |
+| `threshold_5_10_15`, `threshold_10_20_30` | on | 2.25 | 4 ticks | 5/10/15%, 10/20/30% | 200 | `main_on` |
+
+Every cell runs the six shares 0-50% (of the 50 trend-followers, so 0-25
+agents). Seed `k` is the same market draw in every cell and share (the
+treatment RNG is seeded `(seed, 1)`, P.1), so every comparison is paired by
+seed; the 200-seed cells use seeds 0-199 of the 400. Level 3 halts for the
+rest of the day in every cell. 600-day runs, the first 100 discarded.
+
+### 6.2 What is recorded per run
+
+Phase 4 outcomes, plus: number of loss-averse agents; their share of all
+shares outstanding at the end of the burn-in, at the end of every analysed
+day (mean reported) and at the end of the run (P.5 item 2); their share of
+submitted orders over the analysed days and the fraction of their
+activations that produce an order; their wealth share; halts by level,
+days with a halt and the fraction of halted ticks; and the net order flow
+of each of the four types, overall and inside crash windows. Total shares
+are conserved, so the holdings denominator is fixed (tested).
+
+### 6.3 Running (software)
+
+Runs are cached per seed in `results/cache_phase6/` (not committed), one
+JSON file per distinct market, keyed by a hash of the configuration after
+removing settings that cannot affect it (lambda when the share is 0; halt
+lengths and thresholds when the breaker is off) and a code-version token.
+Seeds run in chunks of 40 and each chunk is written atomically, so an
+interrupted sweep resumes where it stopped. 15,600 cell-runs needed 14,800
+simulations (the share-0 runs of the three lambda cells are the `main_off`
+share-0 runs), 2.6 hours on 2 workers. `--stage analyse` reads only the
+cache and refuses to run if any seed is missing.
+
+### 6.4 Analysis
+
+As in 4.4, 4.7 and 4.11, with the loss-averse share as the regressor.
+Crash counts (15% in 20 days) are regressed on the share; Poisson, or
+negative binomial when the Pearson dispersion exceeds 1.5 unless alpha ends
+at its bound. The main cells add the quadratic and hinge fits and a
+500-resample seed bootstrap of the knot. All levels in all cells are liquid
+(mean undefined-mid fraction 0.8-1.3%, limit 2%), so the headline
+(liquid levels) and the check (all levels) are the same fit in Phase 6.
+The 10% and 20% thresholds are computed from the main runs. Effects of a
+setting are paired differences by seed with a 2,000-resample seed
+bootstrap; "pooled" averages the six shares within seed first.
+
+Fix during analysis: the robustness cells' linear fits first used the
+Poisson model regardless of dispersion. They now use the same rule as the
+main cells (`linear_count_fits`); `lambda_3` changed from Poisson (rate
+ratio 1.101, 1.025-1.183) to negative binomial (1.090, 0.996-1.193); no
+other conclusion changed. Tested.
+
+### 6.5 Results
+
+Crashes per 1,000 trading days (15% in 20 days), mean and 95% CI over 400
+seeds:
+
+| Loss-averse share | Breaker off | Breaker on |
+|---|---|---|
+| 0% | 0.55 (0.45-0.66) | 0.51 (0.41-0.62) |
+| 10% | 0.47 (0.38-0.57) | 0.42 (0.32-0.52) |
+| 20% | 0.34 (0.25-0.43) | 0.33 (0.25-0.42) |
+| 30% | 0.36 (0.26-0.48) | 0.29 (0.21-0.37) |
+| 40% | 0.45 (0.34-0.57) | 0.49 (0.37-0.63) |
+| 50% | 0.64 (0.48-0.82) | 0.63 (0.48-0.80) |
+
+1. **No linear effect of the share; the curve is U-shaped.** Negative
+   binomial (alpha 2.0), breaker off: rate ratio per 10 points 1.02
+   (0.97-1.08); breaker on 1.05 (0.99-1.11). The quadratic and the hinge
+   both fit far better (likelihood-ratio 17.4 and 17.0 off, 19.3 and 21.4
+   on). Hinge knot 30% (bootstrap 20-40% off, 20-30% on); slope before
+   -1.7 per unit share, after +3.3 (off). Crashes fall by about 40% from
+   0% to 20-30% and return to the baseline level by 50%.
+2. **Loss aversion, not the change of rule, does it.** At the same
+   headcount, lambda = 2.25 against the lambda = 1 control (same
+   prospect-theory rule and curvature): pooled crash ratio 0.78
+   (0.70-0.88), difference -0.13 per 1,000 days (-0.19 to -0.07); at 20%
+   the ratio is 0.55 (0.40-0.73). Under lambda = 1 the crash rate is flat
+   (0.55-0.63), volatility does not move, and the converted agents keep
+   their holdings (12.9% of shares at 50% against a 12.5% headcount) and
+   send an order on 93% of activations. lambda = 3 behaves like 2.25;
+   lambda = 1.5 lies between.
+3. **The agents leave the market (5.9 confirmed at scale).** At 50% the
+   loss-averse agents are 12.5% of all agents but hold 5.6% of shares at
+   the start of the window, 2.5% on average over it and 1.2% at the end,
+   and send 3.4% of orders; 24% of their activations produce an order.
+4. **Size of the moves.** Volatility falls steadily: ratio to lambda = 1 of
+   0.89 (0.87-0.90) at 50%, pooled 0.93 (0.92-0.94); excess kurtosis 0.78
+   (0.71-0.85) at 50%. By threshold (breaker off): 10% drawdowns fall
+   monotonically, 4.87 to 3.57 per 1,000 days (rate ratio per 10 points
+   0.94, 0.92-0.95); 20% crashes rise from 0.08 to 0.27 (negative binomial
+   rate ratio 1.30, 1.13-1.49). So loss aversion removes small and
+   medium falls and, at 40-50%, makes the largest ones more frequent; the
+   15% count sits where the two cancel, which is the U. Mean absolute
+   mispricing is unchanged up to 30% and 1.46 times the control at 50%
+   (1.08-1.93). In crash windows at 50% the loss-averse agents are net
+   sellers (about 15 shares a day) and fundamentalists sell about half as
+   much as at 0%. The mechanism of the rise is not identified here.
+5. **Circuit breaker: no detectable effect.** Breaker on minus off, pooled
+   over shares: -0.023 crashes per 1,000 days (-0.052 to 0.005), ratio
+   0.95 (0.89-1.01); maximum drawdown -0.0006 (-0.0018 to 0.0005);
+   volatility ratio 1.000. No share level shows a difference whose CI
+   excludes zero except 30% (-0.075, -0.155 to -0.010), one of six,
+   consistent with chance. Halts are rare: Level 1 fires 0.75 times per
+   500-day run at 0% (in half the runs) and 0.23 at 50%, Level 2 twice in
+   2,400 runs, Level 3 never; halted ticks are 0.006% of the window.
+6. **Robustness.** Each cell's linear rate ratio per 10 points includes 1
+   (0.96-1.09); all show the same U (figure `phase6_robustness.png`).
+   `halt_0` reproduces the breaker-off markets exactly (difference 0), so
+   any breaker effect runs through the halt itself. Against `main_on`,
+   pooled crash ratios: `halt_25` 1.13 (1.02-1.24), `halt_rest_of_day`
+   1.03 (0.95-1.11), `threshold_5_10_15` 1.14 (0.99-1.30, 3.1 Level 1
+   halts per run at 0%), `threshold_10_20_30` 1.05 (0.93-1.18, almost no
+   halts). The `halt_25` result is the only one excluding 1, one of eight
+   comparisons, unadjusted; it is reported but not interpreted.
+
+Files: `results/phase6_*` (PROGRESS lists them).
+
+### 6.6 What this means for the paper
+
+The headline answers to the research question are (a) loss-averse
+trend-followers lower volatility and moderate crashes up to about a third
+of the trend-followers, with no further fall and more large crashes beyond
+that, and (b) a circuit breaker on the NYSE pattern has no measurable
+effect on crash frequency or depth in this model. Because the converted
+agents largely exit, the effective treatment is smaller than the headcount
+(item 3); the paper reports the holdings share next to the headcount
+share, as agreed in P.5. Section 3.9 of the draft was written from 5.1 and
+5.9; its numbers are consistent with item 3.
+
+### 6.7 Tests (24 new; 273 pass, 2 skip without the S&P 500 file)
+
+Cells against the approved design, one change per robustness cell; cell
+configuration; cache keys shared exactly when the market is the same;
+share 0 equal to the baseline run; holdings, order share and halt counts
+on synthetic ticks; holdings denominator conserved; cache resume (only
+missing seeds run, results equal a fresh run); paired effect and pooling
+within seed; holdings and halts tables; fast knot bootstrap equal to the
+direct computation; headline and check scopes; the dispersion rule in the
+linear-only fits; the whole pipeline on a miniature design; a rerun using
+only the cache.

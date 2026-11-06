@@ -214,14 +214,31 @@ experiments:
     example_seed: 0
     example_shares: [0.0, 0.30, 0.60]
 
-  # Phase 6 (not yet run): loss-averse share x circuit breaker. Settings
-  # agreed so far; the remaining choices are listed in PROGRESS.md.
+  # Phase 6: loss-averse share x circuit breaker (experiments.py --phase 6,
+  # DESIGN_LOG P.5 and 6.x). shares is the fraction of the trend-followers
+  # converted to loss-averse agents. Main cells: shares x breaker off / on,
+  # n_seeds seeds each, paired by seed. Robustness cells (full share grid)
+  # change one setting from the main specification and use robustness.n_seeds
+  # seeds (the lambda = 1 control uses control_n_seeds); a robustness value
+  # equal to the main one is the main cell and is skipped. Crash thresholds of
+  # 10% and 20% (analysis.crash.robustness_thresholds) come from the main runs.
   loss_aversion:
     n_seeds: 400
     shares: [0.0, 0.10, 0.20, 0.30, 0.40, 0.50]
     breaker: [false, true]
+    # Seeds simulated between cache writes (a stopped sweep loses at most one chunk).
+    chunk: 40
+    bootstrap:
+      n_boot: 2000
+      seed: 0
+    # Seed-bootstrap replications for the hinge knot of the two main cells.
+    knot_bootstrap: 500
     robustness:
+      n_seeds: 200
       # 1.0 is the control: the same utility rule with no loss aversion.
+      control_n_seeds: 400
       loss_aversion: [1.0, 1.5, 2.25, 3.0]
       # Level 1 and 2 halt lengths in ticks (0 = no halt at those levels).
       halt_ticks: [0, 4, 25, rest_of_day]
+      # Breaker thresholds (Levels 1, 2, 3); the second is the main set.
+      thresholds: [[0.07, 0.13, 0.20], [0.05, 0.10, 0.15], [0.10, 0.20, 0.30]]

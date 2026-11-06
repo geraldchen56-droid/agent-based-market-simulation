@@ -195,6 +195,16 @@ def validate_config(cfg: Mapping[str, Any]) -> None:
         for v in _require(rob, "halt_ticks", f"{where}.robustness"):
             if not _halt_ticks_ok(v):
                 raise ValueError(f"config: {where}.robustness.halt_ticks values must be >= 0 or rest_of_day")
+        _number(rob, "n_seeds", f"{where}.robustness", minimum=1, integer=True)
+        _number(rob, "control_n_seeds", f"{where}.robustness", minimum=1, integer=True)
+        for d in _require(rob, "thresholds", f"{where}.robustness"):
+            if (not isinstance(d, list) or not d
+                    or any(isinstance(x, bool) or not isinstance(x, (int, float)) or not 0 < x < 1 for x in d)
+                    or list(d) != sorted(d)):
+                raise ValueError(f"config: {where}.robustness.thresholds must be increasing lists in (0, 1)")
+        if not isinstance(_require(lx, "breaker", where), list) or not lx["breaker"]:
+            raise ValueError(f"config: {where}.breaker must be a non-empty list of booleans")
+        _number(lx, "chunk", where, minimum=1, integer=True)
     if "experiments" in cfg:
         ex = _require(cfg["experiments"], "trend_follower_share", "experiments")
         where = "experiments.trend_follower_share"
