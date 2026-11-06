@@ -20,7 +20,10 @@ and circuit breaker moved to Phase 5.
 | 4 | experiments.py: trend-follower share sweep (main + robustness), count regressions, mechanism, stylised-fact flags, figures | **Done**; rerun 2026-11-06 on the 3b calibration, 400 seeds x 600 days (DESIGN_LOG 4.10-4.11); results unchanged under the Phase 5 code (breaker off, no loss-averse agents). 249 tests pass in the combined suite |
 | 5 | Loss-averse trend-followers (utility choice) and circuit breaker, each with tests | **Done** (2026-11-06, 246 tests pass, 2 skip without the S&P 500 file; DESIGN_LOG "Phase 5 build" 5.1 to 5.9) |
 | 6 | Headline experiment: loss-averse share 0-50% x breaker off/on, 400 seeds, robustness on threshold, halt length, lambda | **Done** (2026-11-06; 14,800 runs; 273 tests pass, 2 skip; DESIGN_LOG "Phase 6" 6.1-6.7) |
-| 7 | plots.py, full README, final documentation | **Next.** Not started |
+| 7 | plots.py, full README, final documentation | **Done** (2026-11-06; 11 figures in `figures/`; 285 tests pass, 2 skip; DESIGN_LOG "Phase 7" 7.1-7.7) |
+
+**The build is complete.** There is no Phase 8; what remains is the paper
+(see "Open questions for Gerald" and "Flags for Gerald").
 
 ## Decisions already made (do not re-open without Gerald)
 
@@ -162,6 +165,26 @@ runs, Level 3 never. Robustness cells show the same U; only `halt_25`
 (1.13, 1.02-1.24 against the main breaker) excludes 1, one of eight
 unadjusted comparisons. Full write-up: DESIGN_LOG 6.5.
 
+## Phase 7 (2026-11-06, DESIGN_LOG 7.1 to 7.7)
+
+12. Paper figures are drawn by `plots.py` from the saved results only (no
+    model code imported); fitted curves use the stored regression
+    coefficients. Settings in the `plots` block of `config.yaml`.
+13. The quick-look figures in `results/` stay as they are; the paper uses
+    `figures/`.
+14. `README.md` now carries the full parameter table, including the
+    loss-averse and breaker settings.
+
+## Open questions for Gerald (paper, not code)
+
+1. **Which figures go in the main text.** Recommended: main text Figures
+   2, 3, 5, 6, 8, 9 (calibration, trend-follower result, headline, loss
+   aversion against the control, the exit, the breaker); appendix Figures
+   1, 4, 7, 10, 11. Check the IJHSR figure limit before deciding.
+2. **Figure 1 gaps.** Days with no closing mid-price are left as gaps
+   (DESIGN_LOG 7.5). Recommended: keep them, with the caption explaining
+   them. The alternative fills them with the last defined mid.
+
 ## Gerald's answers before Phase 6 (2026-11-06; DESIGN_LOG P.5)
 
 Gerald approved all recommendations:
@@ -193,9 +216,12 @@ Gerald approved all recommendations:
   mispricing) is reported, not explained.
 * **Phase 6: the treatment shrinks over a run** (6.5 item 3): the paper
   reports the holdings and order shares next to the headcount share.
-* **Paper:** Section 3.9 uses equation numbers (9a) and (9b); Table 1 does
-  not yet list the loss-averse parameters (`lambda`, `alpha`, `beta`,
-  belief `sigma`, quadrature nodes) or the breaker settings.
+* **Paper:** Section 3.9 uses equation numbers (9a) and (9b); Table 1 in
+  the draft does not yet list the loss-averse parameters (`lambda`,
+  `alpha`, `beta`, belief `sigma`, quadrature nodes) or the breaker
+  settings. The README parameter table now has all of them, ready to copy.
+* **Paper figures:** use `figures/*.pdf`; draft captions are in
+  `figures/captions.md`.
 * **Non-stationarity within runs: diagnosed and fixed (DESIGN_LOG 3b.4).**
   Long runs drift because trend-followers lose wealth and the price level
   wanders under fixed cash and shares. Fixed by 600-day runs with four
@@ -276,6 +302,13 @@ Phase 6:
 
 `results/cache_phase6/` holds per-seed run caches (not committed).
 
+Phase 7 (`python plots.py`, about 5 s; `--list` for sources and captions):
+
+| File | Content |
+|------|---------|
+| `figures/fig01_example_paths` to `fig11_crash_order_flow` (`.pdf`, `.png`) | Paper figures; README "Figures" lists them |
+| `figures/captions.md` | Each figure's source files and draft caption |
+
 ## Extensions (not to be built unless Gerald asks)
 
 * Make `fundamental.daily_volatility` or `order_lifetime_days` free in the
@@ -311,4 +344,5 @@ python experiments.py --sweep all --workers 2    # Phase 4; resumable, about 2 h
 python experiments.py --sweep main --regression-only --liquid-only   # refit from saved CSVs
 python experiments.py --phase 6 --stage run --workers 2   # Phase 6; resumable, about 2 h 40 min on two cores
 python experiments.py --phase 6 --stage analyse          # tables and figures from the cache, about 25 s
+python plots.py                                          # Phase 7: paper figures from saved results, about 5 s
 ```

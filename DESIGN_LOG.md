@@ -1860,3 +1860,137 @@ within seed; holdings and halts tables; fast knot bootstrap equal to the
 direct computation; headline and check scopes; the dispersion rule in the
 linear-only fits; the whole pipeline on a miniature design; a rerun using
 only the cache.
+
+## 2026-11-06 - Phase 7: paper figures, README and final documentation
+
+New: `plots.py`, `tests/test_plots.py`, `figures/` (11 figures as PDF and
+PNG, `captions.md`). Changed: `config.yaml` (`plots` block), `config.py`
+(its validation), `README.md` (rewritten in full). The model, the
+experiments and every saved result are unchanged.
+
+### 7.1 Figures come only from saved results
+
+* **Decision.** `plots.py` reads the CSV and JSON files in `results/` and
+  nothing else. It imports no model code (tested by parsing its imports),
+  so a figure cannot show a number that is not in a saved table, and all
+  eleven figures redraw in about 5 seconds.
+* **Alternatives.** (a) Draw the figures inside `experiments.py` from the
+  in-memory results, as Phases 4 and 6 already do for quick-look plots;
+  (b) rerun a small simulation inside the plotting script for the example
+  paths.
+* **Why.** A reader or referee can check every plotted point against a
+  table, and restyling a figure never needs a rerun of a 2-3 hour
+  experiment. The example price paths are already saved by Phase 4
+  (`phase4_paths_main.csv`, seed 0), so (b) is not needed.
+* **Basis.** Software convention.
+* **Consequence.** The quick-look figures that `calibration.py` and
+  `experiments.py` write to `results/` are kept, unchanged, for checking a
+  run; the paper uses `figures/`. Removing them was considered and rejected
+  because it would change tested Phase 4 and 6 code for no gain.
+
+### 7.2 Fitted curves are the stored fits, not new fits
+
+* **Decision.** The hinge curves in Figures 3 and 5 are evaluated from the
+  coefficients stored in `phase4_regression_main_liquid_only.json` and
+  `phase6_regression.json`. The regressions model the crash count per run
+  of `D = 500` analysed days with a log link, so the plotted rate per
+  1,000 days is
+
+  `rate(s) = exp(b0 + b1 s + b2 max(s - knot, 0)) * 1000 / D`.
+
+  `D` comes from `analysis.n_days - analysis.burn_in_days`.
+* **Alternatives.** Refit in `plots.py`; draw a smoothed line through the
+  means.
+* **Why.** The curve on the page is then exactly the model reported in
+  the text. Checked: the stored Phase 6 hinge (breaker off) gives 0.54,
+  0.33 and 0.63 crashes per 1,000 days at shares 0%, 30% and 50%, against
+  saved means of 0.55, 0.36 and 0.64; the Phase 4 hinge gives 0.55 at 50%
+  against 0.55. A test checks that the fitted rate lies
+  inside the saved interval at 50% for both breaker settings.
+* **Basis.** Software convention.
+
+### 7.3 Figure design rules
+
+* **One y-axis per panel.** Quantities on different scales (for example
+  crash rate and volatility) are separate panels, never a second axis.
+* **Colour.** At most three categorical colours in a panel, taken in a
+  fixed order (blue, orange, aqua) so that a series keeps its colour
+  across figures: blue is the main specification or "breaker off", orange
+  the alternative or "breaker on", aqua the λ = 1 control. The three were
+  checked with a colour-vision-deficiency validator against a white
+  background: every pair stays distinguishable under simulated colour
+  blindness. Aqua has low contrast against white, so every series also
+  differs by marker shape or line style and is named in a legend or a
+  label; no series is identified by colour alone, and the figures remain
+  readable in greyscale print. Ordered quantities (holdings at the start,
+  average and end of a run, Figure 8) use three steps of one blue rather
+  than three unrelated colours.
+* **Uncertainty.** Error bars are the 95% seed-bootstrap intervals saved by
+  Phases 4 and 6; nothing is re-estimated, except in Figure 11 (7.4).
+* **Illiquid levels** (mean undefined mid-price above 2%) are open markers
+  in every figure that shows them, matching the `liquid` flag in the
+  tables.
+* **Scales.** Figure 3(a) and 4(b) use a log y-axis because the Phase 4
+  crash rate spans 0.03 to 7.5 per 1,000 days and the amplification ratio
+  1 to 11; on a linear axis the flat region below 40%, which is the
+  result, would be invisible. Figure 10 uses a log x-axis because a ratio
+  of 0.8 and one of 1.25 are the same size of effect. All Phase 6 rate
+  axes start at zero.
+* **Paired effects** (Figures 6, 9a, 10) show the per-share estimates and
+  the pooled estimate (black diamond) separated by a gap, as stored in the
+  paired-effect tables.
+* **Output.** PDF with embedded TrueType fonts (vector, editable text, what
+  journals ask for) and PNG at 300 dpi; widths of 3.5 and 7 inches (single
+  and double journal column); 8-point text. All in the `plots` block of
+  `config.yaml`. The PDF is byte-for-byte reproducible (creation date
+  removed; tested).
+* **Basis.** Software and presentation convention.
+
+### 7.4 Figure 11: the one statistic computed in `plots.py`
+
+* **Decision.** Figure 11 averages the net order flow of each agent type
+  over the crashes in `phase6_crashes_main.csv` (breaker off) at each
+  loss-averse share, with mean ± 1.96 standard errors across crashes.
+* **Alternatives.** A seed bootstrap (as in the saved tables); saving the
+  summary table from `experiments.py`.
+* **Why.** The crash-level table is already saved, so the mean is a direct
+  summary of it; adding a table to Phase 6 would change finished code. The
+  normal interval is simpler to state and deterministic.
+* **Caveat.** Several crashes can come from one seed, so the crashes are not
+  fully independent and the interval is somewhat too narrow. The figure
+  describes who sells; it is not used for a test.
+* **Basis.** Modelling (presentation) choice.
+
+### 7.5 Figure 1 shows gaps where no mid-price exists
+
+* **Decision.** Days that end with one side of the book empty have no
+  closing mid-price (Phase 2, item 6) and appear as gaps in the plotted
+  price, mostly at 60% trend-followers.
+* **Alternative.** Carry the last defined mid forward, as the agents do
+  (Phase 2, item 4).
+* **Why.** The gaps are the illiquidity that the 2% flag measures; filling
+  them would hide it. The caption says what the gaps are.
+
+### 7.6 README and parameter table
+
+`README.md` is rewritten as the public description of the project: the
+research question, the main findings, the model in brief, a table of every
+parameter with its value and its `config.yaml` key (including the
+loss-averse parameters λ, α, β, the belief σ and the quadrature nodes, and
+the breaker thresholds, halt lengths and late cut-off, which the PROGRESS
+flag said were missing from the paper's Table 1), the full reproduction
+pipeline with run times, the figure index, the layout and the references.
+The figure captions in `figures/captions.md` are drafts for the paper.
+
+### 7.7 Tests (12 new; 285 pass, 2 skip without the S&P 500 file)
+
+`plots.py` imports no model code; the fitted-rate conversion on known
+coefficients for the linear, quadratic and hinge forms; the stored Phase 6
+hinge lies inside the saved interval at 50%; the pooled-row helper; the
+crash order-flow summary on a synthetic table (mean, interval, other cells
+excluded); a missing results file names the command that creates it; an
+unknown figure name is refused; every figure is drawn from the saved
+results, in both formats, with captions; changing a saved table changes the
+figure (nothing is hard-coded); the PDF output is reproducible; every
+figure lists its source files and a caption; the `plots` block is
+validated.

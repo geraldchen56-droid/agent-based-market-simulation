@@ -242,3 +242,15 @@ experiments:
       halt_ticks: [0, 4, 25, rest_of_day]
       # Breaker thresholds (Levels 1, 2, 3); the second is the main set.
       thresholds: [[0.07, 0.13, 0.20], [0.05, 0.10, 0.15], [0.10, 0.20, 0.30]]
+
+plots:
+  # Phase 7: paper figures (plots.py), drawn only from the saved files in
+  # results_dir; nothing is simulated. Widths are the usual journal column
+  # widths in inches (single and double column).
+  results_dir: results
+  output_dir: figures
+  formats: [pdf, png]
+  png_dpi: 300
+  width_single_in: 3.5
+  width_double_in: 7.0
+  font_size: 8

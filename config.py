@@ -230,3 +230,17 @@ def validate_config(cfg: Mapping[str, Any]) -> None:
         _number(ex, "example_seed", where, minimum=0, integer=True)
         if not isinstance(_require(ex, "example_shares", where), list):
             raise ValueError(f"config: {where}.example_shares must be a list")
+
+    if "plots" in cfg:
+        pl = cfg["plots"]
+        for key in ("results_dir", "output_dir"):
+            if not isinstance(_require(pl, key, "plots"), str) or not pl[key]:
+                raise ValueError(f"config: plots.{key} must be a folder name")
+        fmts = _require(pl, "formats", "plots")
+        if (not isinstance(fmts, list) or not fmts
+                or any(f not in ("pdf", "png", "svg", "eps") for f in fmts)):
+            raise ValueError("config: plots.formats must be a non-empty list of pdf, png, svg, eps")
+        _number(pl, "png_dpi", "plots", minimum=72, integer=True)
+        _number(pl, "width_single_in", "plots", minimum=0, strict=True)
+        _number(pl, "width_double_in", "plots", minimum=0, strict=True)
+        _number(pl, "font_size", "plots", minimum=4)
