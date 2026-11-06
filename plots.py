@@ -9,7 +9,7 @@ Usage::
 
     python plots.py                 # every figure, PDF and PNG, to figures/
     python plots.py --list          # figure names, sources and captions
-    python plots.py --only fig05_la_crash_rate fig10_robustness
+    python plots.py --only fig3_la_crash_rate figA4_robustness
 
 Settings (output folder, formats, resolution, widths, font size) are in the
 ``plots`` block of ``config.yaml``. The figure list, the source files of each
@@ -237,7 +237,7 @@ class Context:
         return float(self.settings["width_double_in"])
 
 
-def fig01_example_paths(ctx: Context) -> Figure:
+def figA1_example_paths(ctx: Context) -> Figure:
     """Price and fundamental value for one seed at three trend-follower shares."""
     paths = load_csv(ctx.results, "phase4_paths_main")
     shares = [float(s) for s in ctx.cfg["experiments"]["trend_follower_share"]["example_shares"]]
@@ -273,7 +273,7 @@ MOMENT_LABELS = {
 }
 
 
-def fig02_calibration_fit(ctx: Context) -> Figure:
+def fig1_calibration_fit(ctx: Context) -> Figure:
     """Calibrated baseline against the S&P 500: moment gaps and |r| autocorrelation."""
     mom = load_csv(ctx.results, "moments_comparison")
     acf = load_csv(ctx.results, "validation_abs_acf")
@@ -312,7 +312,7 @@ def fig02_calibration_fit(ctx: Context) -> Figure:
     return fig
 
 
-def fig03_tf_share_crashes(ctx: Context) -> Figure:
+def fig2_tf_share_crashes(ctx: Context) -> Figure:
     """Phase 4: crash rate and maximum drawdown against the trend-follower share."""
     main = load_csv(ctx.results, "phase4_main")
     rob = load_csv(ctx.results, "phase4_robustness")
@@ -350,7 +350,7 @@ def fig03_tf_share_crashes(ctx: Context) -> Figure:
     return fig
 
 
-def fig04_tf_mechanism(ctx: Context) -> Figure:
+def figA2_tf_mechanism(ctx: Context) -> Figure:
     """Phase 4: how far price and fundamental fall in crashes, main sweep."""
     m = load_csv(ctx.results, "phase4_mechanism_main")
     liquid = load_csv(ctx.results, "phase4_main").set_index("share")["liquid"].astype(bool)
@@ -386,7 +386,7 @@ def _p6_cell(summary: pd.DataFrame, cell: str) -> pd.DataFrame:
     return d
 
 
-def fig05_la_crash_rate(ctx: Context) -> Figure:
+def fig3_la_crash_rate(ctx: Context) -> Figure:
     """Phase 6 headline: crash rate against the loss-averse share, breaker off and on."""
     summary = load_csv(ctx.results, "phase6_summary")
     reg = load_json(ctx.results, "phase6_regression")
@@ -436,7 +436,7 @@ def _ratio_panel(ax: Axes, eff: pd.DataFrame, outcome: str, color: str, ylabel: 
     ax.set_ylabel(ylabel)
 
 
-def fig06_la_vs_control(ctx: Context) -> Figure:
+def fig4_la_vs_control(ctx: Context) -> Figure:
     """Phase 6: loss aversion against the λ = 1 control at the same headcount (paired)."""
     eff = load_csv(ctx.results, "phase6_loss_aversion_effect")
     fig, (a, b) = plt.subplots(1, 2, figsize=(ctx.w2, 2.6))
@@ -448,7 +448,7 @@ def fig06_la_vs_control(ctx: Context) -> Figure:
     return fig
 
 
-def fig07_crash_thresholds(ctx: Context) -> Figure:
+def figA3_crash_thresholds(ctx: Context) -> Figure:
     """Phase 6: crash rate by crash threshold (10%, 15%, 20% in 20 days)."""
     thr = load_csv(ctx.results, "phase6_crash_thresholds")
     levels = sorted(thr["threshold"].unique(), key=lambda t: float(str(t).rstrip("%")))
@@ -471,7 +471,7 @@ def fig07_crash_thresholds(ctx: Context) -> Figure:
     return fig
 
 
-def fig08_holdings(ctx: Context) -> Figure:
+def fig5_holdings(ctx: Context) -> Figure:
     """Phase 6: the loss-averse agents' headcount against their holdings and orders."""
     h = load_csv(ctx.results, "phase6_holdings")
     d = h[h["cell"] == "main_off"].sort_values("share")
@@ -496,7 +496,7 @@ def fig08_holdings(ctx: Context) -> Figure:
     return fig
 
 
-def fig09_breaker(ctx: Context) -> Figure:
+def fig6_breaker(ctx: Context) -> Figure:
     """Phase 6: breaker on minus off (paired) and how often the breaker fires."""
     eff = load_csv(ctx.results, "phase6_breaker_effect")
     halts = load_csv(ctx.results, "phase6_halts")
@@ -547,7 +547,7 @@ ROBUSTNESS_ROWS: Tuple[Tuple[str, str, str, str], ...] = (
 )
 
 
-def fig10_robustness(ctx: Context) -> Figure:
+def figA4_robustness(ctx: Context) -> Figure:
     """Phase 6 robustness: pooled crash-rate ratio of each cell to its reference (paired)."""
     r = load_csv(ctx.results, "phase6_robustness_paired")
     r = r[(r["outcome"] == "crashes_per_1000_days") & r["share"].isna()]
@@ -620,7 +620,7 @@ def crash_order_flow(crashes: pd.DataFrame, cell: str = "main_off") -> pd.DataFr
     return pd.DataFrame(out)
 
 
-def fig11_crash_order_flow(ctx: Context) -> Figure:
+def figA5_crash_order_flow(ctx: Context) -> Figure:
     """Phase 6: who sells during crashes, by agent type (breaker off)."""
     flow = crash_order_flow(load_csv(ctx.results, "phase6_crashes_main"))
     fig, axes = plt.subplots(1, len(ORDER_FLOW_TYPES), figsize=(ctx.w2, 2.3), sharey=True)
@@ -654,78 +654,83 @@ class FigureSpec:
 
 
 FIGURES: Dict[str, FigureSpec] = {
-    "fig01_example_paths": FigureSpec(
-        fig01_example_paths, ("phase4_paths_main.csv",),
-        "Daily closing price and fundamental value for one seed (seed 0) at three trend-follower "
-        "shares (main sweep), over the 500 analysed days. Gaps are days that end with one side "
-        "of the order book empty, so no closing mid-price exists."),
-    "fig02_calibration_fit": FigureSpec(
-        fig02_calibration_fit, ("moments_comparison.csv", "validation_abs_acf.csv"),
+    "fig1_calibration_fit": FigureSpec(
+        fig1_calibration_fit, ("moments_comparison.csv", "validation_abs_acf.csv"),
         "Fit of the calibrated baseline to the S&P 500 (1990-2025). (a) Gap between the mean "
         "simulated moment and the real moment in block-bootstrap standard errors; filled points "
         "are calibration targets, open points were held out; the band marks the tolerance used "
         "for the stylised-fact flags. (b) Autocorrelation of absolute daily returns."),
-    "fig03_tf_share_crashes": FigureSpec(
-        fig03_tf_share_crashes,
+    "fig2_tf_share_crashes": FigureSpec(
+        fig2_tf_share_crashes,
         ("phase4_main.csv", "phase4_robustness.csv", "phase4_regression_main_liquid_only.json",
          "moments_comparison.csv"),
         "Crash frequency (a) and maximum drawdown (b) against the share of trend-followers among "
         "the 100 non-noise agents, 400 seeds per level, with 95% seed-bootstrap intervals. Open "
         "markers are illiquid levels (mean undefined mid-price above 2%). The dotted curve is the "
         "hinge Poisson fit on the liquid main levels; the dashed line is the S&P 500 rate."),
-    "fig04_tf_mechanism": FigureSpec(
-        fig04_tf_mechanism, ("phase4_mechanism_main.csv", "phase4_main.csv"),
-        "Crash anatomy in the main trend-follower sweep. (a) Mean fall of the log price and of "
-        "the log fundamental value over crash windows. (b) Amplification ratio, the price fall "
-        "divided by the fundamental fall; open markers are illiquid levels."),
-    "fig05_la_crash_rate": FigureSpec(
-        fig05_la_crash_rate, ("phase6_summary.csv", "phase6_regression.json"),
+    "fig3_la_crash_rate": FigureSpec(
+        fig3_la_crash_rate, ("phase6_summary.csv", "phase6_regression.json"),
         "Crashes (falls of 15% within 20 days) per 1,000 trading days against the share of "
         "trend-followers that are loss-averse, with the circuit breaker off and on and for the "
         "λ = 1 control, 400 seeds per point, 95% seed-bootstrap intervals. Curves are the "
         "negative-binomial hinge fits stored for each breaker setting."),
-    "fig06_la_vs_control": FigureSpec(
-        fig06_la_vs_control, ("phase6_loss_aversion_effect.csv",),
+    "fig4_la_vs_control": FigureSpec(
+        fig4_la_vs_control, ("phase6_loss_aversion_effect.csv",),
         "Effect of loss aversion at a fixed headcount: ratio of the outcome with λ = 2.25 to the "
         "same market with λ = 1, paired by seed, for crash rate (a) and volatility (b). Pooled "
         "averages the shares within each seed first. 95% seed-bootstrap intervals."),
-    "fig07_crash_thresholds": FigureSpec(
-        fig07_crash_thresholds, ("phase6_crash_thresholds.csv",),
-        "Crash rate against the loss-averse share for three crash definitions, breaker off and "
-        "on. Loss aversion removes 10% falls but makes 20% falls more frequent at high shares."),
-    "fig08_holdings": FigureSpec(
-        fig08_holdings, ("phase6_holdings.csv",),
+    "fig5_holdings": FigureSpec(
+        fig5_holdings, ("phase6_holdings.csv",),
         "Loss-averse agents as a share of all agents (headcount) against their share of all "
         "shares outstanding (start of the analysed window, average and end of run) and of "
         "submitted orders, breaker off. The gap shows the converted agents leaving the market."),
-    "fig09_breaker": FigureSpec(
-        fig09_breaker, ("phase6_breaker_effect.csv", "phase6_halts.csv"),
+    "fig6_breaker": FigureSpec(
+        fig6_breaker, ("phase6_breaker_effect.csv", "phase6_halts.csv"),
         "Circuit breaker. (a) Crash rate with the breaker on minus off, paired by seed, by "
         "loss-averse share and pooled. (b) Level 1 halts per run with the main breaker; the "
         "numbers of Level 2 and Level 3 halts are given in the panel."),
-    "fig10_robustness": FigureSpec(
-        fig10_robustness, ("phase6_robustness_paired.csv",),
+    "figA1_example_paths": FigureSpec(
+        figA1_example_paths, ("phase4_paths_main.csv",),
+        "Daily closing price and fundamental value for one seed (seed 0) at three trend-follower "
+        "shares (main sweep), over the 500 analysed days. Gaps are days that end with one side "
+        "of the order book empty, so no closing mid-price exists."),
+    "figA2_tf_mechanism": FigureSpec(
+        figA2_tf_mechanism, ("phase4_mechanism_main.csv", "phase4_main.csv"),
+        "Crash anatomy in the main trend-follower sweep. (a) Mean fall of the log price and of "
+        "the log fundamental value over crash windows. (b) Amplification ratio, the price fall "
+        "divided by the fundamental fall; open markers are illiquid levels."),
+    "figA3_crash_thresholds": FigureSpec(
+        figA3_crash_thresholds, ("phase6_crash_thresholds.csv",),
+        "Crash rate against the loss-averse share for three crash definitions, breaker off and "
+        "on. Loss aversion removes 10% falls but makes 20% falls more frequent at high shares."),
+    "figA4_robustness": FigureSpec(
+        figA4_robustness, ("phase6_robustness_paired.csv",),
         "Robustness: crash rate of each robustness cell relative to its reference cell, paired "
         "by seed and pooled over the loss-averse shares, with 95% seed-bootstrap intervals. "
         "Loss-aversion cells are compared with λ = 2.25 (breaker off); halt and threshold cells "
         "with the main breaker (4-tick halts, 7 / 13 / 20%). Comparisons are unadjusted."),
-    "fig11_crash_order_flow": FigureSpec(
-        fig11_crash_order_flow, ("phase6_crashes_main.csv",),
+    "figA5_crash_order_flow": FigureSpec(
+        figA5_crash_order_flow, ("phase6_crashes_main.csv",),
         "Net shares bought per day inside crash windows by agent type, against the loss-averse "
         "share (breaker off). Panel (b) is the trend-followers that were not converted, (c) the "
         "loss-averse trend-followers. Mean over crashes with mean ± 1.96 standard errors."),
 }
 
 
+def figure_label(name: str) -> str:
+    """Paper label from a figure name: ``fig3_...`` -> "Figure 3", ``figA2_...`` -> "Figure A2"."""
+    return "Figure " + name.split("_", 1)[0][3:]
+
+
 def write_captions(names: Sequence[str], out_dir: Path) -> Path:
     """Write ``captions.md``: each figure's file, sources and draft caption."""
     lines = ["# Figures", "", "Generated by `python plots.py` from the files in `results/`. "
              "Captions are drafts for the paper.", ""]
-    for i, name in enumerate(FIGURES, start=1):
+    for name in FIGURES:
         if name not in names:
             continue
         spec = FIGURES[name]
-        lines += [f"## Figure {i}: `{name}`", "", spec.caption, "",
+        lines += [f"## {figure_label(name)}: `{name}`", "", spec.caption, "",
                   "Sources: " + ", ".join(f"`results/{s}`" for s in spec.sources), ""]
     path = out_dir / "captions.md"
     path.write_text("\n".join(lines))

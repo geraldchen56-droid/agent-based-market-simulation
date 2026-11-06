@@ -1890,7 +1890,7 @@ experiments and every saved result are unchanged.
 
 ### 7.2 Fitted curves are the stored fits, not new fits
 
-* **Decision.** The hinge curves in Figures 3 and 5 are evaluated from the
+* **Decision.** The hinge curves in Figures 2 and 3 are evaluated from the
   coefficients stored in `phase4_regression_main_liquid_only.json` and
   `phase6_regression.json`. The regressions model the crash count per run
   of `D = 500` analysed days with a log link, so the plotted rate per
@@ -1923,20 +1923,20 @@ experiments and every saved result are unchanged.
   differs by marker shape or line style and is named in a legend or a
   label; no series is identified by colour alone, and the figures remain
   readable in greyscale print. Ordered quantities (holdings at the start,
-  average and end of a run, Figure 8) use three steps of one blue rather
+  average and end of a run, Figure 5) use three steps of one blue rather
   than three unrelated colours.
 * **Uncertainty.** Error bars are the 95% seed-bootstrap intervals saved by
-  Phases 4 and 6; nothing is re-estimated, except in Figure 11 (7.4).
+  Phases 4 and 6; nothing is re-estimated, except in Figure A5 (7.4).
 * **Illiquid levels** (mean undefined mid-price above 2%) are open markers
   in every figure that shows them, matching the `liquid` flag in the
   tables.
-* **Scales.** Figure 3(a) and 4(b) use a log y-axis because the Phase 4
+* **Scales.** Figures 2(a) and A2(b) use a log y-axis because the Phase 4
   crash rate spans 0.03 to 7.5 per 1,000 days and the amplification ratio
   1 to 11; on a linear axis the flat region below 40%, which is the
-  result, would be invisible. Figure 10 uses a log x-axis because a ratio
+  result, would be invisible. Figure A4 uses a log x-axis because a ratio
   of 0.8 and one of 1.25 are the same size of effect. All Phase 6 rate
   axes start at zero.
-* **Paired effects** (Figures 6, 9a, 10) show the per-share estimates and
+* **Paired effects** (Figures 4, 6a, A4) show the per-share estimates and
   the pooled estimate (black diamond) separated by a gap, as stored in the
   paired-effect tables.
 * **Output.** PDF with embedded TrueType fonts (vector, editable text, what
@@ -1946,9 +1946,9 @@ experiments and every saved result are unchanged.
   removed; tested).
 * **Basis.** Software and presentation convention.
 
-### 7.4 Figure 11: the one statistic computed in `plots.py`
+### 7.4 Figure A5: the one statistic computed in `plots.py`
 
-* **Decision.** Figure 11 averages the net order flow of each agent type
+* **Decision.** Figure A5 averages the net order flow of each agent type
   over the crashes in `phase6_crashes_main.csv` (breaker off) at each
   loss-averse share, with mean ± 1.96 standard errors across crashes.
 * **Alternatives.** A seed bootstrap (as in the saved tables); saving the
@@ -1961,7 +1961,7 @@ experiments and every saved result are unchanged.
   describes who sells; it is not used for a test.
 * **Basis.** Modelling (presentation) choice.
 
-### 7.5 Figure 1 shows gaps where no mid-price exists
+### 7.5 Figure A1 shows gaps where no mid-price exists
 
 * **Decision.** Days that end with one side of the book empty have no
   closing mid-price (Phase 2, item 6) and appear as gaps in the plotted
@@ -1994,3 +1994,15 @@ results, in both formats, with captions; changing a saved table changes the
 figure (nothing is hard-coded); the PDF output is reproducible; every
 figure lists its source files and a caption; the `plots` block is
 validated.
+
+### 7.8 Figure numbering follows the paper (approved by Gerald, 2026-11-06)
+
+Gerald accepted the recommended split: six figures in the main text and
+five in an appendix. Files are named after their number in the paper, as
+IJHSR asks: `fig1_calibration_fit` to `fig6_breaker` (main text:
+calibration fit, trend-follower share, headline loss-averse result, loss
+aversion against the λ = 1 control, holdings, circuit breaker) and
+`figA1_example_paths` to `figA5_crash_order_flow` (appendix: example
+paths, crash anatomy, crash thresholds, robustness, crash-window order
+flow). `captions.md` labels each by its paper number. Figure A1 keeps the
+gaps on days with no closing mid-price (7.5).

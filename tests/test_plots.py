@@ -100,9 +100,9 @@ def test_crash_order_flow_synthetic():
 
 def test_missing_results_file_names_the_producing_command(tmp_path):
     with pytest.raises(FileNotFoundError, match="experiments.py --phase 6"):
-        plots.make_figures(["fig05_la_crash_rate"], results=tmp_path, out_dir=tmp_path / "f")
+        plots.make_figures(["fig3_la_crash_rate"], results=tmp_path, out_dir=tmp_path / "f")
     with pytest.raises(FileNotFoundError, match="calibration.py"):
-        plots.make_figures(["fig02_calibration_fit"], results=tmp_path, out_dir=tmp_path / "f")
+        plots.make_figures(["fig1_calibration_fit"], results=tmp_path, out_dir=tmp_path / "f")
 
 
 def test_unknown_figure_name(tmp_path):
@@ -119,8 +119,9 @@ def test_every_figure_is_drawn_from_saved_results(tmp_path):
             assert f"{name}.{fmt}" in names
             assert (tmp_path / f"{name}.{fmt}").stat().st_size > 5_000
     captions = (tmp_path / "captions.md").read_text()
-    for i, name in enumerate(plots.FIGURES, start=1):
-        assert f"Figure {i}: `{name}`" in captions
+    for name in plots.FIGURES:
+        assert f"{plots.figure_label(name)}: `{name}`" in captions
+    assert plots.figure_label("figA2_x") == "Figure A2" and plots.figure_label("fig3_x") == "Figure 3"
 
 
 @have_results
@@ -128,7 +129,7 @@ def test_figure_shows_the_numbers_in_the_csv(tmp_path):
     """Change a saved table and the figure changes with it: nothing is hard-coded."""
     res = tmp_path / "results"
     res.mkdir()
-    for s in plots.FIGURES["fig05_la_crash_rate"].sources:
+    for s in plots.FIGURES["fig3_la_crash_rate"].sources:
         shutil.copy(RESULTS / s, res / s)
     summ = pd.read_csv(res / "phase6_summary.csv")
     cols = [c for c in summ.columns if c.startswith("crashes_per_1000_days_") and
@@ -137,7 +138,7 @@ def test_figure_shows_the_numbers_in_the_csv(tmp_path):
     summ.to_csv(res / "phase6_summary.csv", index=False)
     cfg = load_config()
     plots.apply_style(8)
-    fig = plots.fig05_la_crash_rate(plots.Context(res, cfg, plots.plot_settings(cfg)))
+    fig = plots.fig3_la_crash_rate(plots.Context(res, cfg, plots.plot_settings(cfg)))
     ax = fig.axes[0]
     target = summ[summ["cell"] == "lambda_1"].sort_values("share")["crashes_per_1000_days_mean"].to_numpy()
     found = any(len(l.get_ydata()) == len(target) and np.allclose(l.get_ydata(), target)
@@ -148,8 +149,8 @@ def test_figure_shows_the_numbers_in_the_csv(tmp_path):
 
 @have_results
 def test_pdf_output_is_reproducible(tmp_path):
-    a = plots.make_figures(["fig06_la_vs_control"], out_dir=tmp_path / "a", formats=["pdf"])[0]
-    b = plots.make_figures(["fig06_la_vs_control"], out_dir=tmp_path / "b", formats=["pdf"])[0]
+    a = plots.make_figures(["fig4_la_vs_control"], out_dir=tmp_path / "a", formats=["pdf"])[0]
+    b = plots.make_figures(["fig4_la_vs_control"], out_dir=tmp_path / "b", formats=["pdf"])[0]
     assert a.read_bytes() == b.read_bytes()
 
 

@@ -157,19 +157,19 @@ tables.
 
 ## Figures
 
-| File | Content | Section |
+| File | Paper | Content |
 |---|---|---|
-| `fig01_example_paths` | Price and fundamental for one seed at 0%, 30%, 60% trend-followers | Model |
-| `fig02_calibration_fit` | Moment gaps to the S&P 500; autocorrelation of absolute returns | Calibration |
-| `fig03_tf_share_crashes` | Crash rate and maximum drawdown against the trend-follower share, with the hinge fit | Phase 4 |
-| `fig04_tf_mechanism` | Price and fundamental falls in crashes; amplification ratio | Phase 4 |
-| `fig05_la_crash_rate` | Headline: crash rate against the loss-averse share, breaker off and on, λ = 1 control | Phase 6 |
-| `fig06_la_vs_control` | Crash rate and volatility, λ = 2.25 against λ = 1, paired by seed | Phase 6 |
-| `fig07_crash_thresholds` | Crash rate at the 10%, 15% and 20% definitions | Phase 6 |
-| `fig08_holdings` | Headcount against shares held and orders sent by loss-averse agents | Phase 6 |
-| `fig09_breaker` | Breaker on minus off; how often each level fires | Phase 6 |
-| `fig10_robustness` | Pooled crash ratio of every robustness cell to its reference | Phase 6 |
-| `fig11_crash_order_flow` | Net order flow of each agent type in crash windows | Phase 6 |
+| `fig1_calibration_fit` | Figure 1 | Moment gaps to the S&P 500; autocorrelation of absolute returns |
+| `fig2_tf_share_crashes` | Figure 2 | Crash rate and maximum drawdown against the trend-follower share, with the hinge fit |
+| `fig3_la_crash_rate` | Figure 3 | Headline: crash rate against the loss-averse share, breaker off and on, λ = 1 control |
+| `fig4_la_vs_control` | Figure 4 | Crash rate and volatility, λ = 2.25 against λ = 1, paired by seed |
+| `fig5_holdings` | Figure 5 | Headcount against shares held and orders sent by loss-averse agents |
+| `fig6_breaker` | Figure 6 | Breaker on minus off; how often each level fires |
+| `figA1_example_paths` | Figure A1 | Price and fundamental for one seed at 0%, 30%, 60% trend-followers |
+| `figA2_tf_mechanism` | Figure A2 | Price and fundamental falls in crashes; amplification ratio |
+| `figA3_crash_thresholds` | Figure A3 | Crash rate at the 10%, 15% and 20% definitions |
+| `figA4_robustness` | Figure A4 | Pooled crash ratio of every robustness cell to its reference |
+| `figA5_crash_order_flow` | Figure A5 | Net order flow of each agent type in crash windows |
 
 The quick-look figures that `calibration.py` and `experiments.py` save to
 `results/` while they run are kept for checking a run; the paper uses the

@@ -177,13 +177,11 @@ unadjusted comparisons. Full write-up: DESIGN_LOG 6.5.
 
 ## Open questions for Gerald (paper, not code)
 
-1. **Which figures go in the main text.** Recommended: main text Figures
-   2, 3, 5, 6, 8, 9 (calibration, trend-follower result, headline, loss
-   aversion against the control, the exit, the breaker); appendix Figures
-   1, 4, 7, 10, 11. Check the IJHSR figure limit before deciding.
-2. **Figure 1 gaps.** Days with no closing mid-price are left as gaps
-   (DESIGN_LOG 7.5). Recommended: keep them, with the caption explaining
-   them. The alternative fills them with the last defined mid.
+1. **Figures: decided** (Gerald, 2026-11-06, DESIGN_LOG 7.8). Main text
+   Figures 1-6, appendix Figures A1-A5; files renamed to match. Figure A1
+   keeps the gaps. Check the 15-page IJHSR limit with the figures in.
+2. **Repository visibility.** The paper cites the repository; it is
+   private, so make it public (or give reviewers access) before submission.
 
 ## Gerald's answers before Phase 6 (2026-11-06; DESIGN_LOG P.5)
 
@@ -306,7 +304,7 @@ Phase 7 (`python plots.py`, about 5 s; `--list` for sources and captions):
 
 | File | Content |
 |------|---------|
-| `figures/fig01_example_paths` to `fig11_crash_order_flow` (`.pdf`, `.png`) | Paper figures; README "Figures" lists them |
+| `figures/figA1_example_paths` to `figA5_crash_order_flow` (`.pdf`, `.png`) | Paper figures; README "Figures" lists them |
 | `figures/captions.md` | Each figure's source files and draft caption |
 
 ## Extensions (not to be built unless Gerald asks)
