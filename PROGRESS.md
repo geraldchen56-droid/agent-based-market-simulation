@@ -19,7 +19,7 @@ and circuit breaker moved to Phase 5.
 | 3b | Half-day noise-quote lifetime, Gate A, tolerant data loader, per-tick order flow; drift diagnostic | **Done** (2026-11-06): part 1 2026-11-05; drift diagnostic (`diagnostics.py`, 3b.4); 600-day runs; recalibration (3b.5) |
 | 4 | experiments.py: trend-follower share sweep (main + robustness), count regressions, mechanism, stylised-fact flags, figures | **Done**; rerun 2026-11-06 on the 3b calibration, 400 seeds x 600 days (DESIGN_LOG 4.10-4.11); results unchanged under the Phase 5 code (breaker off, no loss-averse agents). 249 tests pass in the combined suite |
 | 5 | Loss-averse trend-followers (utility choice) and circuit breaker, each with tests | **Done** (2026-11-06, 246 tests pass, 2 skip without the S&P 500 file; DESIGN_LOG "Phase 5 build" 5.1 to 5.9) |
-| 6 | Headline experiment: loss-averse share 0-50% x breaker off/on, 400 seeds, robustness on threshold, halt length, lambda | **Next.** Needs Gerald's answers to the Phase 5 flags below first |
+| 6 | Headline experiment: loss-averse share 0-50% x breaker off/on, 400 seeds, robustness on threshold, halt length, lambda | **Next.** Settings approved 2026-11-06 (see "Gerald's answers before Phase 6") |
 | 7 | plots.py, full README, final documentation | Not started |
 
 ## Decisions already made (do not re-open without Gerald)
@@ -142,48 +142,31 @@ their wealth over a run (60%: 0.295 to 0.270). The S&P 500 rate (0.77)
 sits between 50% and 55%. No level matches every moment; the 50% baseline
 matches 3 of 7. Full write-up: DESIGN_LOG 4.10.
 
+## Gerald's answers before Phase 6 (2026-11-06; DESIGN_LOG P.5)
+
+Gerald approved all recommendations:
+
+1. **`L_max = 1` accepted** (3b.5 option a). No recalibration; the paper
+   describes the trend-followers as one-day momentum traders.
+2. **Loss-averse exit: keep the approved rule** (5.9 option a; `sigma`
+   stays 0.0114). Phase 6 reports, at each share, the loss-averse agents'
+   share of shares held and of submitted orders over the analysed window
+   next to the headcount share, and the paper discusses the exit as a
+   consequence of the disposition behaviour.
+3. **Phase 6 grids.** Main: loss-averse share 0-50% in steps of 10 x
+   breaker off/on, 400 seeds per cell, paired by seed. Robustness, full
+   share grid, 200 seeds per cell: `lambda` in {1, 1.5, 3} with the breaker
+   off (`lambda = 1`, the control, at 400 seeds); Level 1-2 halt length
+   {0, 25, rest of day} and threshold sets {5/10/15%, 10/20/30%} with the
+   breaker on (main: 4 ticks, 7/13/20%; 10/20/30% is the NYSE rule before
+   2013); crash thresholds 10% and 20% from the main runs.
+4. **Headline regression confirmed:** hinge Poisson on the liquid main
+   levels 0-50% (4.10); the all-levels fit is the check.
+5. **Overdispersion rule unchanged:** the 4.11 Poisson fallback stays; 4.4
+   is not changed.
+
 ## Flags for Gerald
 
-* **Phase 5: loss-averse agents mostly sell out and stay flat on the
-  Phase 3b parameters (DESIGN_LOG 5.9).** With `g_c = 0.205` and a one-day
-  window, `|r_hat|` is about 0.06 `sigma` at the median, so the agents act
-  on their reference point: they sell near or above cost and, once flat,
-  almost never re-enter (`r_hat > 0.34 sigma` on 1.5% of decisions). By day
-  599, 64-100% of them hold no shares (3 seeds, 50% share). Options: (a)
-  keep and report their share of shares and activity next to the headcount
-  share; (b) scale the belief `sigma` to the agents' own signal; (c) settle
-  `L_max` first. Needed before Phase 6.
-* **Phase 6 grids to confirm.** `config.yaml` has `lambda` in {1, 1.5,
-  2.25, 3} (1 = control) and Level 1-2 halt lengths {0, 4, 25, rest of
-  day}; breaker-threshold robustness values and seeds per robustness cell
-  are not set yet.
-* **Recalibration done; trend horizon at its lower bound (DESIGN_LOG
-  3b.5).** New values: `g_f = 1.031`, `g_c = 0.205`, `sigma_n = 0.0125`,
-  `L_max = 1`; J = 202 (Phase 3: 287). Return autocorrelation now fits
-  (+1.8 SE, was +15), but volatility clustering beyond lag 1 is gone
-  (`ac_abs_5/10/20` -7 to -8 SE). `L_max = 1` means every trend-follower
-  uses a one-day moving average, so the paper's trend-followers are
-  short-horizon momentum traders. Options: (a) accept and describe them
-  that way; (b) fix `L_max` from the literature (e.g. 20 days) and
-  calibrate the other three; (c) weight the clustering moments more.
-  Phase 5 can be built under (a) or (b); Phase 6 needs the choice.
-* **Main-sweep headline regression (answered by the rerun, your call to
-  confirm).** Recommended headline: the hinge Poisson fit on the liquid
-  main levels 0-50% (`phase4_regression_main_liquid_only.json`): knot 40%
-  (30-40%), rate ratio 1.13 per 10pp below and 10.7 above. Check: the
-  all-levels fit (knot 40%, 1.18 and 11.5). The linear rate ratios (2.10
-  liquid, 6.74 all) should not be the headline, because the curve is not
-  log-linear. Caveat for the text: the knot is where liquidity starts to
-  thin (undefined mid 0.5% at 40%, 1.3% at 50%), and the robustness sweep,
-  illiquid from 40%, cannot separate the two.
-* **Are 50-60% still illiquid?** 50% no (undefined mid 1.3%, the
-  calibrated baseline is liquid); 55% and 60% yes (2.8%, 6.1%). In the
-  robustness sweep 40-60% are illiquid (2.6% to 61%).
-* **Overdispersion rule (DESIGN_LOG 4.11).** The 4.4 rule picks the
-  family from the linear fit's dispersion, which a convex curve inflates
-  (main sweep: 63, while the hinge fit's is 0.93). It now falls back to
-  Poisson when the NB alpha is zero, which settles the inference, but the
-  trigger itself could move to the best-fitting model. Your call.
 * **Non-stationarity within runs: diagnosed and fixed (DESIGN_LOG 3b.4).**
   Long runs drift because trend-followers lose wealth and the price level
   wanders under fixed cash and shares. Fixed by 600-day runs with four

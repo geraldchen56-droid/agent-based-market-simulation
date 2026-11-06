@@ -1446,6 +1446,41 @@ and not below; one trigger per level per day; no Level 1/2 halt in the
 last 9 ticks; no submissions during a halt; book contents identical before
 and after a halt apart from expiries; Level 3 halting to the end of the day.
 
+### P.5 Gerald's answers before Phase 6 (2026-11-06)
+
+Gerald approved every recommendation open after the Phase 5 build and the
+Phase 4 rerun.
+
+1. **Trend horizon.** `L_max = 1` is accepted (3b.5 option a). The model
+   is not recalibrated; the paper calls the trend-followers one-day
+   momentum traders (draft Section 4.8).
+2. **Loss-averse agents that sell out (5.9).** Option (a): the approved
+   rule is kept, `sigma = 0.0114` included. Phase 6 records, per run, the
+   loss-averse agents' share of all shares held (mean over the analysed
+   days, and at the end) and their share of submitted orders, and reports
+   both next to the headcount share, as the wealth share is reported for
+   Phase 4. Why: (b) would change an approved specification after seeing
+   the smoke runs, and (c) is settled by item 1.
+3. **Phase 6 design.**
+   * Main: loss-averse share `s in {0, 0.1, ..., 0.5}` x breaker off/on,
+     400 seeds per cell; breaker on and off share seeds, so the breaker
+     effect is a paired difference.
+   * Robustness, all six shares, 200 seeds per cell:
+     `lambda in {1, 1.5, 3}` with the breaker off (`lambda = 1`, the
+     no-loss-aversion control with the same curvature, at 400 seeds);
+     Level 1-2 halt length in {0, 25 ticks, rest of day} with the breaker
+     on; threshold sets 5/10/15% and 10/20/30% with the breaker on (the
+     main set is 7/13/20%; 10/20/30% were the NYSE levels before 2013).
+     Each robustness cell changes one setting from the main specification.
+   * Crash thresholds of 10% and 20% are computed from the main runs.
+   * Analysis follows 4.4 and 4.7 with the loss-averse share as the
+     regressor; liquid levels only for the headline, all levels as the
+     check, as confirmed for Phase 4 (item 4).
+4. **Phase 4 headline.** The hinge Poisson fit on the liquid main levels
+   0-50% (4.10) is the headline; the all-levels fit is the check.
+5. **Overdispersion rule.** Unchanged: the Poisson fallback of 4.11 stays,
+   and 4.4 is not changed.
+
 ---
 
 ## 2026-11-06 - Phase 5 build: loss-averse trend-followers and circuit breaker
