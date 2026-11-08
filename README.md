@@ -196,7 +196,7 @@ ones in `figures/`.
 | `explorer/` | Interactive explorer of a Phase 3 parameter sweep |
 | `playable/index.html` | Small Fears: a simplified, playable explainer of the model for general readers |
 | `DESIGN_LOG.md` | Every modelling decision, the alternatives and the reason |
-| `PROGRESS.md` | Phase status, approved decisions, open questions, result files |
+| `PROGRESS.md` | Phase status, decisions, open questions, result files |
 
 ## Results files
 

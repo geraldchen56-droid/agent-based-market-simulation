@@ -53,7 +53,7 @@ def test_value_function_concave_in_gains_convex_in_losses():
 
 # -- decision rule -----------------------------------------------------------
 
-# Approved pattern (Gerald, 2026-11-06): rows are g = log(p / c), columns
+# Adopted pattern (2026-11-06): rows are g = log(p / c), columns
 # r_hat / sigma = -1, -0.25, 0, +0.25, +0.5.
 TABLE = {
     -0.15: "SSBBB",
@@ -64,7 +64,7 @@ TABLE = {
 
 
 @pytest.mark.parametrize("g, expected", sorted(TABLE.items()))
-def test_choice_table_reproduces_approved_pattern(g, expected):
+def test_choice_table_reproduces_adopted_pattern(g, expected):
     a = agent(cost=100.0 * math.exp(-g))
     got = "".join(a.choose_action(100.0, u * SIGMA)[0].upper() for u in (-1, -0.25, 0, 0.25, 0.5))
     assert got == expected

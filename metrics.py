@@ -21,7 +21,7 @@ Stylised facts (Cont 2001) measured:
   stock indices (the "cubic law"); held out of the calibration as a
   validation moment.
 
-Crashes (Gerald's definition, Phase 3): a crash is a peak-to-trough
+Crashes (The definition, Phase 3): a crash is a peak-to-trough
 drawdown of at least ``threshold`` (15% in the primary definition) within
 any window of ``window`` trading days (20). Every window start whose
 window contains such a drawdown is a "crash start"; runs of crash starts

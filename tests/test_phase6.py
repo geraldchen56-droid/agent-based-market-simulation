@@ -32,7 +32,7 @@ CRASH = {"threshold": 0.15, "window_days": 20, "robustness_thresholds": [0.10, 0
 # -- cells and configuration ---------------------------------------------------------
 
 
-def test_cells_follow_the_approved_design(cfg):
+def test_cells_follow_the_adopted_design(cfg):
     cells = {c.name: c for c in ex.phase6_cells(cfg)}
     assert list(cells)[:2] == ["main_off", "main_on"]
     assert set(cells) == {"main_off", "main_on", "lambda_1", "lambda_1.5", "lambda_3", "halt_0", "halt_25",

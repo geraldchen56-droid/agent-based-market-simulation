@@ -1,9 +1,9 @@
 # Progress
 
-Read this file first in a new session. It says where the project stands,
+Start here. It says where the project stands,
 what has been decided, and what comes next, so the whole repository does
 not need to be re-read. Details of every decision are in `DESIGN_LOG.md`;
-the full build specification is the project brief Gerald supplies.
+the full build specification is the project specification.
 
 ## Phase status
 
@@ -23,17 +23,17 @@ and circuit breaker moved to Phase 5.
 | 7 | plots.py, full README, final documentation | **Done** (2026-11-06; 11 figures in `figures/`; 285 tests pass, 2 skip; DESIGN_LOG "Phase 7" 7.1-7.7) |
 
 **The build is complete.** There is no Phase 8; what remains is the paper
-(see "Open questions for Gerald" and "Flags for Gerald").
+(see "Open questions" and "Flags").
 
-## Decisions already made (do not re-open without Gerald)
+## Decisions already made (settled; revisit only deliberately)
 
-Phase 1 (approved 2026-11-05): market-order remainder discarded
+Phase 1 (adopted 2026-11-05): market-order remainder discarded
 (immediate-or-cancel); self-trades prevented by cancelling the agent's own
 resting order; trades execute at the resting order's price; integer tick
 prices and share quantities; book-owned integer clock; expiry at the start
 of tick `t + L`; mid-price `None` when a side is empty.
 
-Phase 2 (approved 2026-11-05, DESIGN_LOG 2.1 to 2.12):
+Phase 2 (adopted 2026-11-05, DESIGN_LOG 2.1 to 2.12):
 
 1. One tick = one agent arrival; 100 ticks per day (`time.ticks_per_day`).
 2. One agent per tick, drawn uniformly at random.
@@ -55,18 +55,18 @@ stepped every tick with daily variance `daily_volatility^2`; the common
 Chiarella-Iori order rule (expected price shaded by `k ~ U(0, k_max)`);
 baseline population 50 / 50 / 100.
 
-Phase 3 (approved 2026-11-05, DESIGN_LOG "Phase 3 decisions" and 3.1 to
+Phase 3 (adopted 2026-11-05, DESIGN_LOG "Phase 3 decisions" and 3.1 to
 3.9):
 
 0. Per-agent trend windows `L_i ~ U{1, ..., L_max}` days, drawn once at
    initialisation; `L_max` is a calibration parameter.
 1. Runs of 600 days; first 100 discarded, 500 analysed (changed 2026-11-06
-   from 2,100 / 2,000 by Gerald, DESIGN_LOG 3b.4; seeds x4).
+   from 2,100 / 2,000, DESIGN_LOG 3b.4; seeds x4).
 2. Crash: peak-to-trough drawdown of at least 15% within any 20-day
    window, overlapping windows merged; robustness at 10% and 20%; maximum
    drawdown over all analysed days.
 3. Real data: S&P 500 daily closes 1990-01-02 to 2025-12-31,
-   `data/sp500_daily.csv` (not tracked; Gerald replaces it with his own
+   `data/sp500_daily.csv` (not tracked; replace it with your own
    Yahoo Finance `^GSPC` download).
 4. Calibration by the method of simulated moments: identity-weighted sum of
    squared moment gaps standardised by block-bootstrap standard errors of
@@ -80,9 +80,9 @@ Phase 3 (approved 2026-11-05, DESIGN_LOG "Phase 3 decisions" and 3.1 to
 Phase 3b (2026-11-05/06, DESIGN_LOG 3b.1 to 3b.5): noise-trader quotes live
 50 ticks (half a day); other types keep one day. Gate A passed
 (`ac_r_1 = +0.014` with no trend-followers). Runs shortened to 600 days with
-four times the seeds (Gerald, 2026-11-06); every run records each type's
+four times the seeds (2026-11-06); every run records each type's
 wealth share after burn-in and at the end. Recalibrated with saved real
-targets (Gerald: no new S&P 500 download needed for this run).
+targets (no new S&P 500 download needed for this run).
 
 Phase 4 (2026-11-05, DESIGN_LOG 4.1 to 4.9): share = trend-followers as a
 fraction of the 100 non-noise agents; main sweep replaces fundamentalists
@@ -91,16 +91,15 @@ fraction of the 100 non-noise agents; main sweep replaces fundamentalists
 negative binomial above dispersion 1.5; quadratic and hinge tests with a
 knot bootstrap; "acceleration" claimed only if the hinge wins and the
 slope rises. Illiquid levels (mean undefined mid above 2%) are run and
-flagged; excluded from the robustness regression only (Gerald, 4.7).
+flagged; excluded from the robustness regression only (4.7).
 
-Phase 5 (approved 2026-11-05, DESIGN_LOG P.0 to P.4):
+Phase 5 (adopted 2026-11-05, DESIGN_LOG P.0 to P.4):
 
 1. Loss aversion enters by **utility choice**: buy / hold / sell chosen by
    comparing the prospect-theory value of the outcome of each action,
    with the trend signal as the expected next-day return (`lambda = 2.25`,
    `alpha = beta = 0.88`; reference point = average cost of the holding).
-   The exact form is written up at the start of the build and **shown to
-   Gerald before any code**.
+   The exact form is written up at the start of the build, **before any code**.
 2. Treatment share is a share of the trend-follower group
    (0, 10, ..., 50%), converted at random once per run.
 3. Circuit breaker on the NYSE pattern: 7% / 13% / 20% below the prior
@@ -109,7 +108,7 @@ Phase 5 (approved 2026-11-05, DESIGN_LOG P.0 to P.4):
 4. During a halt agents may cancel but not submit; expiry keeps running.
 5. Trigger: the mid-price after every tick; no test when it is undefined.
 
-Phase 5 build (2026-11-06, DESIGN_LOG 5.1 to 5.9; rule approved by Gerald
+Phase 5 build (2026-11-06, DESIGN_LOG 5.1 to 5.9; rule adopted
 before coding):
 
 6. One integrated account per agent; each action's outcome valued against
@@ -175,21 +174,21 @@ unadjusted comparisons. Full write-up: DESIGN_LOG 6.5.
 14. `README.md` now carries the full parameter table, including the
     loss-averse and breaker settings.
 
-## Open questions for Gerald (paper, not code)
+## Open questions (paper, not code)
 
-1. **Figures: decided** (Gerald, 2026-11-06, DESIGN_LOG 7.8). Main text
+1. **Figures: decided** (2026-11-06, DESIGN_LOG 7.8). Main text
    Figures 1-6, appendix Figures A1-A5; files renamed to match. Figure A1
    keeps the gaps. Check the 15-page IJHSR limit with the figures in.
 2. **Repository visibility.** The paper cites the repository; it is
    private, so make it public (or give reviewers access) before submission.
 
-## Gerald's answers before Phase 6 (2026-11-06; DESIGN_LOG P.5)
+## Decisions before Phase 6 (2026-11-06; DESIGN_LOG P.5)
 
-Gerald approved all recommendations:
+All recommendations were accepted:
 
 1. **`L_max = 1` accepted** (3b.5 option a). No recalibration; the paper
    describes the trend-followers as one-day momentum traders.
-2. **Loss-averse exit: keep the approved rule** (5.9 option a; `sigma`
+2. **Loss-averse exit: keep the adopted rule** (5.9 option a; `sigma`
    stays 0.0114). Phase 6 reports, at each share, the loss-averse agents'
    share of shares held and of submitted orders over the analysed window
    next to the headcount share, and the paper discusses the exit as a
@@ -206,10 +205,10 @@ Gerald approved all recommendations:
 5. **Overdispersion rule unchanged:** the 4.11 Poisson fallback stays; 4.4
    is not changed.
 
-## Flags for Gerald
+## Flags
 
 * **Phase 6: the share effect is U-shaped, not linear (DESIGN_LOG 6.5).**
-  The approved linear headline is null; the paper leads with the paired
+  The adopted linear headline is null; the paper leads with the paired
   effects and the hinge fit. The rise at 40-50% (large crashes, higher
   mispricing) is reported, not explained.
 * **Phase 6: the treatment shrinks over a run** (6.5 item 3): the paper
@@ -232,7 +231,7 @@ Gerald approved all recommendations:
   real 0.33 at lag 5, 0.17 at lag 30). The baseline now crashes less often
   than the S&P 500 (0.43 vs 0.77 per 1,000 days).
 * The undefined-mid penalty in the calibration objective (DESIGN_LOG 3.7)
-  is a Phase 3 addition not in the approved list.
+  is a Phase 3 addition not in the adopted list.
 * The S&P 500 file came from a public mirror and is not in the repository;
   the recalibration reused the saved targets. Replace it with your own
   download if the paper needs a citable source (`data/README.md`), then run
@@ -307,13 +306,13 @@ Phase 7 (`python plots.py`, about 5 s; `--list` for sources and captions):
 | `figures/figA1_example_paths` to `figA5_crash_order_flow` (`.pdf`, `.png`) | Paper figures; README "Figures" lists them |
 | `figures/captions.md` | Each figure's source files and draft caption |
 
-## Extensions (not to be built unless Gerald asks)
+## Extensions (not to be built unless needed)
 
 * Make `fundamental.daily_volatility` or `order_lifetime_days` free in the
   calibration (both act on the return autocorrelation).
 * Optimal-weighting MSM with the full bootstrap covariance.
 * A capped short position as a robustness check on the no-short-selling
-  rule (DESIGN_LOG, Phase 2 approvals, item 3); relevant to the
+  rule (DESIGN_LOG, Phase 2 decisions, item 3); relevant to the
   non-stationarity flag.
 * Random order sizes.
 * Market orders as an explicit agent choice.
@@ -321,13 +320,8 @@ Phase 7 (`python plots.py`, about 5 s; `--list` for sources and captions):
 * Crash counts without merging overlapping windows, or crash-days as the
   outcome, as a check on the fall in counts at high shares.
 
-## Working rules carried forward
+## Dependencies
 
-* Commits are authored `Gerald Chen <geraldchen55@gmail.com>` with no
-  co-author or session trailers, using a per-command override, never global
-  Git config. Push to `main` and check the remote head matches.
-* Complete one phase, run tests, show real output, update DESIGN_LOG.md
-  and this file, then stop for approval.
 * Only NumPy, pandas, SciPy, Matplotlib, PyYAML and pytest may be used.
 
 ## How to run

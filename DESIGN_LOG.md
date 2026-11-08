@@ -4,7 +4,7 @@ A dated, human-readable record of the material modelling and implementation
 decisions in this project. Each entry states the decision, the alternatives
 considered, why this one was chosen, whether it comes from a cited source, a
 software convention, or a modelling assumption, and its consequences. Entries
-marked **AWAITING DECISION** need Gerald's input before the phase in which
+marked **OPEN DECISION** need a decision before the phase in which
 they become relevant.
 
 Conventions used in the "basis" field:
@@ -134,7 +134,7 @@ Conventions used in the "basis" field:
   bid side and leave the mid-price undefined. This is realistic for a crash
   scenario but means agents in Phase 2 may need a rule for when no price is
   available. The spec lists this choice among the research-design
-  safeguards. Approved by Gerald 2026-11-05 (see "Decisions approved").
+  safeguards. Adopted 2026-11-05 (see "Decisions adopted").
 
 ### 1.7 Self-trade prevention
 
@@ -158,7 +158,7 @@ Conventions used in the "basis" field:
   stale orders before submitting new ones (a common ABM convention), STP
   will rarely or never trigger. Trades therefore always have
   `buyer_agent_id != seller_agent_id` under the default.
-  Approved by Gerald 2026-11-05 (see "Decisions approved").
+  Adopted 2026-11-05 (see "Decisions adopted").
 
 ### 1.8 Mid-price is undefined when either side is empty
 
@@ -175,7 +175,7 @@ Conventions used in the "basis" field:
 * **Basis.** Project specification; software convention.
 * **Consequences.** Downstream code must handle `None`. The book also exposes
   `last_trade_price_ticks` (last execution price, or `None` before any
-  trade) so later phases can define a documented fallback if Gerald approves
+  trade) so later phases can define a documented fallback if adopted
   one.
 
 ### 1.9 Order lifecycle statuses
@@ -208,7 +208,7 @@ Conventions used in the "basis" field:
   `dict` from price to a FIFO `deque` of orders. Order lookup by id is a
   `dict`; per-agent active orders are indexed in a `dict` of sets.
 * **Alternatives.** A heap per side; a balanced tree (`sortedcontainers`,
-  not an approved dependency); a flat list scanned on every operation.
+  not a permitted dependency); a flat list scanned on every operation.
 * **Why.** A simulated book has tens to low hundreds of price levels, so
   bisect on a list is fast and the code stays short and readable. No extra
   dependency is needed.
@@ -230,24 +230,24 @@ Conventions used in the "basis" field:
 * No per-tick recording of mid-price or depth; the book only answers
   queries. Recording is the Phase 2 loop's job.
 * Only one market-order remainder policy (`cancel`) is implemented, though
-  the config key is written so an alternative could be added if approved.
+  the config key is written so an alternative could be added if adopted.
 * Iceberg orders, order modification (replace-in-place without losing queue
   position), stop orders and hidden liquidity are deliberately out of scope.
 * The randomised test checks structural invariants and quantity
   conservation but does not cross-check against an independent reference
   matcher.
 
-### Decisions approved by Gerald on 2026-11-05 (Phase 1 defaults confirmed)
+### Decisions adopted on 2026-11-05 (Phase 1 defaults confirmed)
 
-1. **Market-order remainder: discard (immediate-or-cancel).** Approved.
-   Gerald's condition for Phase 2: noise traders should supply enough
+1. **Market-order remainder: discard (immediate-or-cancel).** Adopted.
+   Condition for Phase 2: noise traders should supply enough
    resting liquidity that the book rarely empties, so the "no mid-price"
    case stays rare. Whether that holds will be measured, not assumed
    (Phase 2 will report how often the mid-price is undefined).
 2. **Self-trade handling: prevent, by cancelling the agent's own resting
-   order.** Approved. Reason recorded: self-trades would inflate volume and
+   order.** Adopted. Reason recorded: self-trades would inflate volume and
    distort the stylised-fact statistics.
-3. **Execution price: the resting order's price.** Approved as the exchange
+3. **Execution price: the resting order's price.** Adopted as the exchange
    convention and the easiest choice to defend.
 
 The code already implemented these defaults; no code change was needed.
@@ -258,7 +258,7 @@ represents and how many ticks form a day; agent activation order within a
 tick; how agents round prices to ticks; when the mid-price is sampled; how
 agents behave when no mid-price exists; default order lifetime.
 
-### Phase 2 decisions approved by Gerald on 2026-11-05
+### Phase 2 decisions adopted on 2026-11-05
 
 1. **One tick = one agent arrival; 100 ticks per trading day.** Event-time
    clock in which each tick is a single decision, following the sequential
@@ -293,7 +293,7 @@ agents behave when no mid-price exists; default order lifetime.
 Files: `config.py`, `agents.py`, `market.py`, `config.yaml` (blocks `time`,
 `fundamental`, `agents`), `tests/test_agents.py`, `tests/test_market.py`,
 sample figure `output/price_path_seed0.png`. All eight decisions that Phase 1
-deferred were put to Gerald as options with trade-offs and approved on
+deferred were set out as options with trade-offs and decided on
 2026-11-05; each is recorded below with the alternatives he was shown.
 
 ### 2.1 One tick is one agent arrival; 100 ticks make a day
@@ -400,7 +400,7 @@ deferred were put to Gerald as options with trade-offs and approved on
 * **Why.** Keeps agents acting on market information; the undefined-mid
   state is self-correcting and its frequency is measured
   (`summary["undefined_mid_fraction"]`, `days["undefined_mid_ticks"]`).
-* **Basis.** Modelling assumption, approved by Gerald.
+* **Basis.** Modelling assumption, adopted.
 
 ### 2.7 Order lifetime one day; an agent cancels before re-submitting
 
@@ -413,7 +413,7 @@ deferred were put to Gerald as options with trade-offs and approved on
 * **Why.** An agent's quote then always reflects its current view, which
   is the cleanest interpretation and what Phase 4's loss-averse agents
   need. It also makes the budget constraint (2.8) provably sufficient.
-* **Basis.** Modelling assumption, approved by Gerald.
+* **Basis.** Modelling assumption, adopted.
 * **Consequences.** At most 100 orders can be resting at once (one new
   order per tick, each living 100 ticks), so depth is bounded; the
   population size and the noise traders' shading set how close the book
@@ -435,7 +435,7 @@ deferred were put to Gerald as options with trade-offs and approved on
   than its limit (Phase 1, trades at the resting price), cash or shares
   reserved at submission are always available at execution. A violation
   raises `RuntimeError` in `Agent.on_fill`, which the tests exercise.
-* **Basis.** Modelling assumption, approved by Gerald.
+* **Basis.** Modelling assumption, adopted.
 
 ### 2.9 Population and liquidity: measured, not assumed
 
@@ -446,7 +446,7 @@ deferred were put to Gerald as options with trade-offs and approved on
   200 days) measured the share of ticks with no mid-price. With 30/30/40
   agents, `k_max = 0.02` and trend gain 1.0 it was 13%, with a whole side
   of the book emptying when trend-followers all crossed the spread in the
-  same direction. The approved defaults give 0.05% (seed 0, 500 days) and
+  same direction. The adopted defaults give 0.05% (seed 0, 500 days) and
   0.04% to 0.54% over seeds 0 to 4, no day without a close, mean resting
   depth about 280 shares per side and about 15 trades a day.
 * **Why these levers.** More agents raise the number of resting orders
@@ -455,7 +455,7 @@ deferred were put to Gerald as options with trade-offs and approved on
   often, which is their intended role; the lower trend gain stops a 1%
   deviation from the moving average turning every trend-follower into an
   aggressor at once.
-* **Basis.** Modelling assumption, chosen to satisfy Gerald's condition
+* **Basis.** Modelling assumption, chosen to satisfy the stated condition
   from Phase 1. The test `test_baseline_book_rarely_empties` fails if the
   share rises above 2%. All values remain placeholders for Phase 3.
 
@@ -480,7 +480,7 @@ deferred were put to Gerald as options with trade-offs and approved on
 * **Decision.** `price_ticks = max(1, round(price / tick_size))`.
 * **Alternatives.** Round in the agent's favour (buys down, sells up).
 * **Why.** Unbiased; buy and sell orders with the same target land on the
-  same tick. Approved by Gerald.
+  same tick. Adopted.
 * **Basis.** Software convention.
 
 ### 2.12 Mid-price sampled every tick; close is the last defined mid
@@ -493,7 +493,7 @@ deferred were put to Gerald as options with trade-offs and approved on
 * **Alternatives.** Close as the last trade price (undefined on tradeless
   days, bid-ask bounce); end-of-day sampling only (no intraday series, but
   the Phase 4 circuit breaker needs one).
-* **Basis.** Market-microstructure convention, approved by Gerald.
+* **Basis.** Market-microstructure convention, adopted.
 
 ### 2.13 Order of events within a tick (software)
 
@@ -531,9 +531,9 @@ lower trend gain, longer window, larger noise share), not a Phase 2 bug.
 
 ---
 
-### Phase 3 decisions approved by Gerald on 2026-11-05
+### Phase 3 decisions adopted on 2026-11-05
 
-Presented as options after Phase 2 and fixed by Gerald before any Phase 3
+Presented as options after Phase 2 and fixed before any Phase 3
 code was written. Each is implemented and detailed in sections 3.1 to 3.10.
 
 0. **Fix first: per-agent momentum windows.** Replace the single one-day
@@ -590,7 +590,7 @@ Files: `metrics.py`, `calibration.py`, `data/sp500_daily.csv`,
   from `{1, ..., L_max}`; a discrete uniform in days is the natural unit
   here because the moving average is over ticks within days. Drawing once
   keeps an agent's type stable, which Phase 4's treatment (share of
-  trend-followers) needs. Approved by Gerald as the "fix first" item.
+  trend-followers) needs. Adopted as the "fix first" item.
 * **Basis.** Source (Chiarella and Iori 2002).
 * **Finding.** The fix did *not* remove the positive lag-1 autocorrelation
   of daily returns: the five-seed table at the Phase 2 placeholders with
@@ -622,7 +622,7 @@ Files: `metrics.py`, `calibration.py`, `data/sp500_daily.csv`,
   their purchase price (Kahneman and Tversky 1979); endowed shares valued
   at zero would put every holder deep in the gain region from day one and
   mute loss aversion for a long burn-in. `f_0` is the price at which the
-  market opens, so it is the natural "price paid". Approved by Gerald.
+  market opens, so it is the natural "price paid". Adopted.
 * **Basis.** Modelling assumption.
 
 ### 3.3 Returns, run length and burn-in
@@ -639,7 +639,7 @@ Files: `metrics.py`, `calibration.py`, `data/sp500_daily.csv`,
   has filled and every trend-follower's longest window (`L_max` days) is
   complete. The appendix check (`results/burn_in_check.csv`) reports the
   key moments for burn-ins of 50, 100 and 250 days on the same runs.
-* **Basis.** Modelling assumption, approved by Gerald.
+* **Basis.** Modelling assumption, adopted.
 
 ### 3.4 Stylised-fact statistics
 
@@ -679,7 +679,7 @@ Files: `metrics.py`, `calibration.py`, `data/sp500_daily.csv`,
   (adding, among others, August 1990, October 1997, August 1998, April
   2000, May 2010, August 2015, June and September 2022, April 2025); at
   20% only October 2008, March 2009 and March 2020. These are the events
-  a reader would list. Approved by Gerald.
+  a reader would list. Adopted.
 * **Basis.** Modelling assumption.
 
 ### 3.6 Real data
@@ -690,7 +690,7 @@ Files: `metrics.py`, `calibration.py`, `data/sp500_daily.csv`,
   Provenance and the cross-checks against two independent copies are in
   `data/README.md`. `metrics.load_index_csv` validates the file (sorted,
   no duplicate dates, positive prices) and adds log returns.
-* **Why.** Gerald's specification. The moments over this sample are:
+* **Why.** The specification. The moments over this sample are:
   volatility 1.14% per day, excess kurtosis 10.9, lag-1 autocorrelation
   -0.08, `|r|` autocorrelation 0.28 / 0.33 / 0.28 / 0.22 at lags 1 / 5 /
   10 / 20, Hill tail index 2.92 (`results/real_moments.csv`).
@@ -707,7 +707,7 @@ Files: `metrics.py`, `calibration.py`, `data/sp500_daily.csv`,
   standard errors are: volatility 0.0007, kurtosis 2.7, `ac_r_1` 0.026,
   `ac_abs` 0.045 / 0.046 / 0.033 / 0.028.
 * **Penalty.** `1000 * ((u - 0.02) / 0.02)^2` is added when the mean
-  undefined-mid fraction `u` exceeds 2%, Gerald's liquidity condition from
+  undefined-mid fraction `u` exceeds 2%, the liquidity condition from
   Phase 1. Without it the probe runs showed the optimiser rewarded
   parameter sets with aggressive trend-followers that empty one side of
   the book for over half the day (`results/ac1_diagnostic.csv`, last row:
@@ -720,7 +720,7 @@ Files: `metrics.py`, `calibration.py`, `data/sp500_daily.csv`,
 * **Why.** Dividing by the bootstrap standard error puts every gap in the
   same units ("how many standard errors away"), which is what an
   identity-weighted objective on standardised gaps means; the diagonal
-  weighting was Gerald's choice.
+  weighting was a design choice.
 * **Basis.** Source for the method (Duffie and Singleton 1993; Franke and
   Westerhoff 2012 apply it to a Lux-Marchesi-type model); modelling
   assumption for the diagonal weighting and penalty.
@@ -737,7 +737,7 @@ Files: `metrics.py`, `calibration.py`, `data/sp500_daily.csv`,
 * **Why.** The objective has no gradient and is piecewise constant in
   `L_max`; the grid guards against the simplex starting in the wrong
   basin. Log coordinates keep the scales positive and make a step mean a
-  proportional change. Approved by Gerald.
+  proportional change. Adopted.
 * **Basis.** Software convention.
 
 ### 3.8a Resuming an interrupted Nelder-Mead run (software)
@@ -808,7 +808,7 @@ command-line tool for per-seed tables.
   configurations within the model, so the unmatched moments bias the
   level of crash frequency, not necessarily the treatment effect. The
   open options (accept and state; add `fundamental.daily_volatility` as a
-  fifth free parameter) are listed in `PROGRESS.md` for Gerald.
+  fifth free parameter) are listed in `PROGRESS.md`.
 
 ---
 
@@ -860,7 +860,7 @@ undefined-mid penalty kept.
   limit at `tau = 10`, and the autocorrelation turns negative (bid-ask
   bounce). The dependence on `tau` is monotone, so the choice is a
   structural one, made once, and the moment is then calibrated with the
-  four approved free parameters.
+  four adopted free parameters.
 * **Gate A** (protocol: no trend-followers, `g_c = 0`, five seeds, 2,100
   days, 100 burn-in, all other parameters at the Phase 3 values;
   `results/gate_a_noise_lifetime.csv`):
@@ -893,7 +893,7 @@ undefined-mid penalty kept.
 ### 3b.2 Real-data file and loader
 
 * `data/*.csv` is not tracked (the S&P 500 file came from a public mirror
-  and Gerald will replace it with his own Yahoo Finance `^GSPC` download).
+  and it is to be replaced with a Yahoo Finance `^GSPC` download).
   The loader now accepts both the flat `Date, Adj Close` layout and the
   current Yahoo export (first column `Price`, two extra header rows,
   `Close` used when `Adj Close` is absent), and the tests that need the
@@ -977,7 +977,7 @@ crash counts by block reproduce the Phase 4 pattern (60%: 9.1, 3.3, 0.6,
   are dominated by the first few hundred days before the trend-followers
   are wiped out.
 
-*Decision (Gerald, 2026-11-06).* Shorter runs with more seeds: 600 days
+*Decision (2026-11-06).* Shorter runs with more seeds: 600 days
 (100 burn-in, 500 analysed), 80 seeds per calibration evaluation (was 20)
 and 400 per experiment level (was 100), so the analysed days per
 configuration are unchanged. Every run now also records each type's share
@@ -1036,7 +1036,7 @@ target moments barely move with the burn-in (50, 100, 250 days;
    calibrated market are short-horizon momentum traders, not the
    multi-week trend-followers of Phase 3; the paper has to describe them
    that way, and the loss-averse treatment in Phase 5 inherits the one-day
-   signal. This is a modelling consequence Gerald should look at before
+   signal. This is a modelling consequence to review before
    Phase 6 (PROGRESS, flags): the alternatives are to accept it, to fix
    `L_max` from the literature and calibrate the other three, or to add
    clustering at lags 5-20 more weight.
@@ -1049,12 +1049,12 @@ Archive: the Phase 3 calibration files are kept as `results/phase3_*`.
 
 ## 2026-11-05 - Phase 4: trend-follower share experiment
 
-Gerald's brief for this session makes the trend-follower share sweep
+The revised design makes the trend-follower share sweep
 Phase 4 and moves the loss-averse agents and the circuit breaker to Phase
-5. `PROGRESS.md` (commit eb7bf6c) had the sweep as a supporting experiment
-inside Phase 5 with 0-40% in 10% steps and 50 seeds; the brief is the
+5. `PROGRESS.md` in its earlier version had the sweep as a supporting experiment
+inside Phase 5 with 0-40% in 10% steps and 50 seeds; the revised design is the
 stricter design (0-60% in 5% steps, 100 seeds, a second sweep replacing
-noise traders, a regression and a mechanism check), so the brief is
+noise traders, a regression and a mechanism check), so the revised design is
 followed and the phase numbering is renumbered accordingly. All
 calibrated parameters are held at their Phase 3b values; only the
 population mix changes.
@@ -1069,16 +1069,16 @@ population mix changes.
   numbers of trend-followers (0, 10, ..., 60) replace noise traders
   instead, with 50 fundamentalists throughout.
 * **Alternatives.** Share of the whole population of 200 (then 60% would
-  need 120 trend-followers and no fundamentalists, which the brief's
+  need 120 trend-followers and no fundamentalists, which the revised design's
   "replace fundamentalists one for one, noise share fixed" rules out);
   defining the robustness share relative to the noise pool (then a given
   share would mean a different number of trend-followers in the two
   sweeps and the comparison would confound count with displacement).
-* **Why.** This is the only definition consistent with the brief, and it
+* **Why.** This is the only definition consistent with the revised design, and it
   makes the two sweeps differ in exactly one thing: whom the
   trend-followers displace. Every table also carries the three counts, so
   the share of the whole market (`n_tf / 200`) can be read off.
-* **Basis.** Modelling assumption following the brief.
+* **Basis.** Modelling assumption following the revised design.
 
 ### 4.2 Runs, seeds and common random numbers
 
@@ -1160,7 +1160,7 @@ population mix changes.
   undefined-mid fraction is below the 2% liquidity limit; the per-moment
   gaps and flags are written so the paper can say which facts hold at
   which share. Three standard errors is the tolerance used for Gate B in
-  the brief.
+  the specification.
 
 ### 4.7 Illiquid share levels are flagged, and left out of the robustness regression
 
@@ -1170,7 +1170,7 @@ population mix changes.
   Noise traders are the model's liquidity supply (DESIGN_LOG 2.x), so
   removing them empties the book; outcomes at those levels describe an
   empty order book, not trend-following.
-* **Decision (Gerald, 2026-11-05).** Run every level but flag it: each
+* **Decision (2026-11-05).** Run every level but flag it: each
   summary table carries a `liquid` column (mean undefined-mid fraction at
   most the limit). In the robustness sweep the illiquid levels are left
   out of the crash-count regression (`exclude_illiquid: true` in
@@ -1338,19 +1338,19 @@ trend-followers are net sellers in almost every crash."
   by the same code path (`regression_from_saved`, tested).
 * **Alternative not taken.** Choosing the family on the dispersion of the
   best (hinge) model instead of the linear one would avoid the misleading
-  trigger; it changes the rule in 4.4, which is Gerald's call (PROGRESS).
+  trigger; it changes the rule in 4.4, which is a decision for the author (PROGRESS).
 
 ---
 
-## Phase 5 specification (approved 2026-11-05; built 2026-11-06, see "Phase 5 build" below): loss-averse trend-followers and circuit breaker
+## Phase 5 specification (adopted 2026-11-05; built 2026-11-06, see "Phase 5 build" below): loss-averse trend-followers and circuit breaker
 
-Recorded 2026-11-05 from Gerald's answers. Phase 4 (above) is the
+Recorded 2026-11-05 from the decisions taken. Phase 4 (above) is the
 trend-follower share experiment; this section specifies the phase after
-it. Nothing here is implemented; items marked *open* still need Gerald's
+it. Nothing here is implemented; items marked *open* still need a decision
 answer before code is written. Parameter values assume the Phase 3b
 calibration once it is final.
 
-### P.0 Gerald's answers to the open items (2026-11-05)
+### P.0 Answers to the open items (2026-11-05)
 
 1. **How loss aversion enters the decision: utility choice (P.2 option 3).**
    The loss-averse trend-follower chooses buy, hold or sell by comparing
@@ -1361,7 +1361,7 @@ calibration once it is final.
    and a disposition rule (option 2) would build in the opposite. The
    exact form (what `x` is under each action, how the order price and
    quantity follow) is to be written up at the start of the Phase 5 build
-   and shown to Gerald before code.
+   and reviewed before code.
 2. **During a halt: agents may cancel but not submit; expiry keeps
    running.** An agent drawn during a halt cancels its resting order if
    it would otherwise replace it, and submits nothing; resting orders past
@@ -1377,7 +1377,7 @@ calibration once it is final.
 
 ### P.1 Treatment: share of loss-averse trend-followers
 
-* **Decision (Gerald).** The share is a share of the trend-follower group,
+* **Decision.** The share is a share of the trend-follower group,
   not of all agents. The calibrated population (fundamentalists /
   trend-followers / noise traders) is kept fixed; a fraction
   `s in {0, 0.1, ..., 0.5}` of the trend-followers is converted to the
@@ -1411,7 +1411,7 @@ calibration once it is final.
   The direction of the crash effect depends on this choice (1 amplifies,
   2 dampens), so it must be fixed before the experiment.
 
-### P.3 Circuit breaker (Gerald's specification)
+### P.3 Circuit breaker (specification)
 
 * **Reference price.** The previous trading day's close (last defined mid
   of day `d - 1`); on day 0 the initial fundamental `f_0`.
@@ -1432,7 +1432,7 @@ calibration once it is final.
 * **Main specification.** Level 1/2 halt of 4 ticks.
 * **Robustness.** Level 1/2 halt length in {0, 4, 25, rest of day} (0 = no
   halt at Levels 1 and 2, Level 3 unchanged); breaker threshold and
-  `lambda` sweeps as in the original brief.
+  `lambda` sweeps as in the original design.
 * **Basis.** NYSE Rule 7.12 market-wide circuit breakers (7% / 13% / 20%
   of the prior close; 15-minute halts; no Level 1 or 2 halt after
   3:25 pm).
@@ -1446,20 +1446,20 @@ and not below; one trigger per level per day; no Level 1/2 halt in the
 last 9 ticks; no submissions during a halt; book contents identical before
 and after a halt apart from expiries; Level 3 halting to the end of the day.
 
-### P.5 Gerald's answers before Phase 6 (2026-11-06)
+### P.5 Decisions before Phase 6 (2026-11-06)
 
-Gerald approved every recommendation open after the Phase 5 build and the
+Every recommendation open was accepted after the Phase 5 build and the
 Phase 4 rerun.
 
 1. **Trend horizon.** `L_max = 1` is accepted (3b.5 option a). The model
    is not recalibrated; the paper calls the trend-followers one-day
    momentum traders (draft Section 4.8).
-2. **Loss-averse agents that sell out (5.9).** Option (a): the approved
+2. **Loss-averse agents that sell out (5.9).** Option (a): the adopted
    rule is kept, `sigma = 0.0114` included. Phase 6 records, per run, the
    loss-averse agents' share of all shares held (mean over the analysed
    days, and at the end) and their share of submitted orders, and reports
    both next to the headcount share, as the wealth share is reported for
-   Phase 4. Why: (b) would change an approved specification after seeing
+   Phase 4. Why: (b) would change an adopted specification after seeing
    the smoke runs, and (c) is settled by item 1.
 3. **Phase 6 design.**
    * Main: loss-averse share `s in {0, 0.1, ..., 0.5}` x breaker off/on,
@@ -1485,8 +1485,8 @@ Phase 4 rerun.
 
 ## 2026-11-06 - Phase 5 build: loss-averse trend-followers and circuit breaker
 
-Built to the specification above (P.0 to P.4) and the decision rule Gerald
-approved on 2026-11-06. New files: `circuit_breaker.py`,
+Built to the specification above (P.0 to P.4) and the decision rule adopted
+on 2026-11-06. New files: `circuit_breaker.py`,
 `tests/test_loss_averse.py`, `tests/test_circuit_breaker.py`. Changed:
 `agents.py` (`prospect_value`, `LossAverseTrendFollower`), `market.py`
 (treatment, breaker, halt handling, output), `config.py` and `config.yaml`
@@ -1494,7 +1494,7 @@ approved on 2026-11-06. New files: `circuit_breaker.py`,
 treatment share at 0 and the breaker off, a run is identical tick for tick
 to the Phase 4 code (tested), so no earlier result changes.
 
-### 5.1 The decision rule (approved by Gerald, 2026-11-06)
+### 5.1 The decision rule (adopted, 2026-11-06)
 
 A loss-averse trend-follower forms the same signal as a trend-follower,
 `r_hat = g_c ln(p / MA_i)`, and reads it as the expected next-day log
@@ -1535,15 +1535,15 @@ item 1): which way the agent leans depends on where its position sits
 relative to its reference point, through the kink at zero (risk aversion
 near the reference point), concavity in gains and convexity in losses.
 
-### 5.2 Decisions inside the approved form
+### 5.2 Decisions inside the adopted form
 
-1. **Volatility belief `sigma` = 0.0114, fixed** (Gerald, 2026-11-06): the
+1. **Volatility belief `sigma` = 0.0114, fixed** (2026-11-06): the
    S&P 500 daily return volatility 1990-2025 (Table 2 of the paper). Not
    calibrated. Alternative rejected: each agent's realised volatility over
    its own window, which would add a second mechanism (reaction to
    volatility clustering) that the paper would then have to separate from
    loss aversion.
-2. **One account** (Gerald, 2026-11-06): realised and paper gains are added
+2. **One account** (2026-11-06): realised and paper gains are added
    into one `x`. Alternative: `v(realised) + E[v(paper)]`, the realisation
    utility that Barberis and Xiong (2009) find predicts the disposition
    effect more reliably. Rejected for simplicity; it would build in a
@@ -1562,7 +1562,7 @@ near the reference point), concavity in gains and convexity in losses.
 6. **No cost basis.** Under `endowment_cost_basis: zero` an agent can hold
    shares with no recorded cost; the rule then uses `c = 0`. The baseline
    uses `fundamental`, so this never happens in the experiments.
-7. **The `lambda = 1` control** (Gerald, 2026-11-06): the same rule with no
+7. **The `lambda = 1` control** (2026-11-06): the same rule with no
    loss aversion is in the Phase 6 robustness list, so the effect of loss
    aversion can be separated from the effect of switching from the signal
    rule to a utility rule.
@@ -1647,7 +1647,7 @@ trigger (level, tick, day, mid, reference, first and last halted tick).
 ### 5.8 Tests (58 new; 246 pass, 2 skip without the S&P 500 file)
 
 Value function points, `lambda` asymmetry, concavity and convexity; the
-three outcome formulas against Monte Carlo; the approved choice table;
+three outcome formulas against Monte Carlo; the adopted choice table;
 flat-agent entry threshold; reference point after a purchase, a partial
 sale and when flat; order price with and without agreement with the
 signal; conversion count, reproducibility, horizons kept, share 0 equal to
@@ -1689,9 +1689,9 @@ leaving, which is the disposition effect operating, but it also means the
 "share" of loss-averse traders falls in effect through the run, in the same
 way as the trend-followers' wealth share in 3b.4.
 
-This follows from the approved rule (P.2, `sigma` fixed at 0.0114, not
+This follows from the adopted rule (P.2, `sigma` fixed at 0.0114, not
 calibrated) and the calibrated parameters, so nothing was changed. It is
-for Gerald to decide before Phase 6 (PROGRESS, flags). Options: (a) keep it
+to decide before Phase 6 (PROGRESS, flags). Options: (a) keep it
 and report the loss-averse agents' share of shares held and of activity
 alongside the headcount share, as for wealth in 3b.4; (b) set the belief
 `sigma` to the scale of the agents' own signal, for example the standard
@@ -1703,7 +1703,7 @@ a longer horizon gives a larger signal.
 
 ## 2026-11-06 - Phase 6: loss-averse share and circuit-breaker experiment
 
-Built and run to the design Gerald approved in P.5. `experiments.py` gains
+Built and run to the design adopted in P.5. `experiments.py` gains
 a Phase 6 section and `--phase 6 --stage {run,analyse,all}`; no new
 script. Changed: `experiments.py`, `config.yaml`
 (`experiments.loss_aversion`), `config.py` (validation), `.gitignore`
@@ -1851,7 +1851,7 @@ share, as agreed in P.5. Section 3.9 of the draft was written from 5.1 and
 
 ### 6.7 Tests (24 new; 273 pass, 2 skip without the S&P 500 file)
 
-Cells against the approved design, one change per robustness cell; cell
+Cells against the adopted design, one change per robustness cell; cell
 configuration; cache keys shared exactly when the market is the same;
 share 0 equal to the baseline run; holdings, order share and halt counts
 on synthetic ticks; holdings denominator conserved; cache resume (only
@@ -1995,9 +1995,9 @@ figure (nothing is hard-coded); the PDF output is reproducible; every
 figure lists its source files and a caption; the `plots` block is
 validated.
 
-### 7.8 Figure numbering follows the paper (approved by Gerald, 2026-11-06)
+### 7.8 Figure numbering follows the paper (adopted, 2026-11-06)
 
-Gerald accepted the recommended split: six figures in the main text and
+The recommended split was accepted: six figures in the main text and
 five in an appendix. Files are named after their number in the paper, as
 IJHSR asks: `fig1_calibration_fit` to `fig6_breaker` (main text:
 calibration fit, trend-follower share, headline loss-averse result, loss

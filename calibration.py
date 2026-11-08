@@ -18,7 +18,7 @@ so that a moment the data pin down precisely (volatility, lag-1
 autocorrelation) weighs more than one it measures loosely (kurtosis). The
 full optimal-weighting MSM (Duffie and Singleton 1993) would replace the
 diagonal by the inverse bootstrap covariance; the diagonal version is the
-transparent choice Gerald approved.
+transparent choice adopted.
 
 **Penalty.** A parameter set under which the book is empty on more than
 ``max_undefined_mid`` (2%) of ticks is not an acceptable market whatever

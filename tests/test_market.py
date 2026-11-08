@@ -362,7 +362,7 @@ def test_fills_credited_to_both_parties(cfg):
 
 
 def test_baseline_book_rarely_empties(cfg):
-    """Gerald's Phase 1 condition: with the default configuration the
+    """Phase 1 condition: with the default configuration the
     mid-price should be undefined only rarely. Threshold 2% of ticks."""
     r = run_simulation(cfg, 0, 100)
     assert r.summary["undefined_mid_fraction"] < 0.02
