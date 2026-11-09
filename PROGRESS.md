@@ -66,7 +66,7 @@ Phase 3 (adopted 2026-11-05, DESIGN_LOG "Phase 3 decisions" and 3.1 to
    window, overlapping windows merged; robustness at 10% and 20%; maximum
    drawdown over all analysed days.
 3. Real data: S&P 500 daily closes 1990-01-02 to 2025-12-31,
-   `data/sp500_daily.csv` (not tracked; replace it with your own
+   `data/sp500_daily.csv` (not tracked; I still need to swap this for my own
    Yahoo Finance `^GSPC` download).
 4. Calibration by the method of simulated moments: identity-weighted sum of
    squared moment gaps standardised by block-bootstrap standard errors of
@@ -233,9 +233,9 @@ All recommendations were accepted:
 * The undefined-mid penalty in the calibration objective (DESIGN_LOG 3.7)
   is a Phase 3 addition not in the adopted list.
 * The S&P 500 file came from a public mirror and is not in the repository;
-  the recalibration reused the saved targets. Replace it with your own
-  download if the paper needs a citable source (`data/README.md`), then run
-  `calibration.py --stage real` to recompute Table 2.
+  the recalibration reused the saved targets. If the paper needs a citable
+  source I'll replace it with my own download (`data/README.md`) and rerun
+  `calibration.py --stage real` to redo Table 2.
 
 ## Calibration outcome (Phase 3b, 2026-11-06; the values in `config.yaml`)
 

@@ -87,8 +87,8 @@ Conventions used in the "basis" field:
 * **Basis.** Software convention.
 * **Consequences.** What a tick *means* economically (how many ticks make a
   day, how many agents act per tick, in what order) is **not** decided in
-  Phase 1. That is a Phase 2 decision that materially affects results and
-  will be presented as options then.
+  Phase 1. That's a Phase 2 decision and it affects the results a lot, so
+  I'll decide it when I get to Phase 2.
 
 ### 1.5 Limit-order expiry boundary
 
@@ -533,8 +533,8 @@ lower trend gain, longer window, larger noise share), not a Phase 2 bug.
 
 ### Phase 3 decisions adopted on 2026-11-05
 
-Presented as options after Phase 2 and fixed before any Phase 3
-code was written. Each is implemented and detailed in sections 3.1 to 3.10.
+I looked at the options after Phase 2 and decided these before writing
+any Phase 3 code. Each is implemented and detailed in sections 3.1 to 3.10.
 
 0. **Fix first: per-agent momentum windows.** Replace the single one-day
    trend window with per-agent horizons `L_i ~ U{1, ..., L_max}` days
@@ -806,9 +806,10 @@ command-line tool for per-seed tables.
   (kurtosis) or 0.0002 (volatility).
 * **Consequence for Phase 4.** The headline experiment compares
   configurations within the model, so the unmatched moments bias the
-  level of crash frequency, not necessarily the treatment effect. The
-  open options (accept and state; add `fundamental.daily_volatility` as a
-  fifth free parameter) are listed in `PROGRESS.md`.
+  level of crash frequency, not necessarily the treatment effect. I still
+  need to choose between accepting this and stating it in the paper, or
+  adding `fundamental.daily_volatility` as a fifth free parameter (see
+  `PROGRESS.md`).
 
 ---
 
@@ -1388,7 +1389,7 @@ calibration once it is final.
 * **Alternative.** A share of all 200 agents, replacing other types; it
   confounds loss aversion with a change in the calibrated mix.
 
-### P.2 Loss-averse trend-follower (proposal)
+### P.2 Loss-averse trend-follower (planned design)
 
 * **Value function.** Prospect theory (Kahneman and Tversky 1979):
   `v(x) = x^alpha` for gains, `v(x) = -lambda * (-x)^beta` for losses, with
@@ -1451,11 +1452,11 @@ and after a halt apart from expiries; Level 3 halting to the end of the day.
 Every recommendation open was accepted after the Phase 5 build and the
 Phase 4 rerun.
 
-1. **Trend horizon.** `L_max = 1` is accepted (3b.5 option a). The model
+1. **Trend horizon.** I kept `L_max = 1` (option a in 3b.5). The model
    is not recalibrated; the paper calls the trend-followers one-day
    momentum traders (draft Section 4.8).
-2. **Loss-averse agents that sell out (5.9).** Option (a): the adopted
-   rule is kept, `sigma = 0.0114` included. Phase 6 records, per run, the
+2. **Loss-averse agents that sell out (5.9).** I went with option (a)
+   and kept the rule as it was, including `sigma = 0.0114`. Phase 6 records, per run, the
    loss-averse agents' share of all shares held (mean over the analysed
    days, and at the end) and their share of submitted orders, and reports
    both next to the headcount share, as the wealth share is reported for
@@ -1997,8 +1998,7 @@ validated.
 
 ### 7.8 Figure numbering follows the paper (adopted, 2026-11-06)
 
-The recommended split was accepted: six figures in the main text and
-five in an appendix. Files are named after their number in the paper, as
+I went with six figures in the main text and five in an appendix. Files are named after their number in the paper, as
 IJHSR asks: `fig1_calibration_fit` to `fig6_breaker` (main text:
 calibration fit, trend-follower share, headline loss-averse result, loss
 aversion against the λ = 1 control, holdings, circuit breaker) and
