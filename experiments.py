@@ -1,6 +1,6 @@
 """Phase 4: how the share of trend-followers drives crash frequency.
 
-Design (adopted protocol)
+Experimental design
 --------------------------
 All calibrated parameters are held at their Phase 3b values. Only the
 population mix changes.
@@ -896,7 +896,7 @@ def regression_from_saved(cfg: Mapping[str, Any], out: Path, name: str, liquid_o
 # Phase 6: loss-averse share x circuit breaker (DESIGN_LOG 6.1 to 6.x)
 # =====================================================================================
 #
-# Design (adopted, DESIGN_LOG P.5). The treatment is the share of the
+# Experimental design (DESIGN_LOG P.5). The treatment is the share of the
 # trend-follower group converted to loss-averse trend-followers (0-50% in steps
 # of 10). Main experiment: that share x breaker off / on, 400 seeds per cell,
 # paired by seed. Robustness, full share grid, 200 seeds per cell, each cell

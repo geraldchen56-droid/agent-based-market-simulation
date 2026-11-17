@@ -1,11 +1,10 @@
 # Design log
 
-A dated, human-readable record of the material modelling and implementation
-decisions in this project. Each entry states the decision, the alternatives
-considered, why this one was chosen, whether it comes from a cited source, a
-software convention, or a modelling assumption, and its consequences. Entries
-marked **OPEN DECISION** need a decision before the phase in which
-they become relevant.
+I keep this dated record of the modelling and implementation decisions in
+the project. For each choice, I record the alternatives, my reasoning, its
+basis in the literature or a modelling assumption, and its consequences.
+Entries marked **OPEN DECISION** identify choices I had not yet settled
+at that stage.
 
 Conventions used in the "basis" field:
 
@@ -175,8 +174,7 @@ Conventions used in the "basis" field:
 * **Basis.** Project specification; software convention.
 * **Consequences.** Downstream code must handle `None`. The book also exposes
   `last_trade_price_ticks` (last execution price, or `None` before any
-  trade) so later phases can define a documented fallback if adopted
-  one.
+  trade) so I can define and document a fallback in a later phase if needed.
 
 ### 1.9 Order lifecycle statuses
 
@@ -292,9 +290,9 @@ agents behave when no mid-price exists; default order lifetime.
 
 Files: `config.py`, `agents.py`, `market.py`, `config.yaml` (blocks `time`,
 `fundamental`, `agents`), `tests/test_agents.py`, `tests/test_market.py`,
-sample figure `output/price_path_seed0.png`. All eight decisions that Phase 1
-deferred were set out as options with trade-offs and decided on
-2026-11-05; each is recorded below with the alternatives he was shown.
+sample figure `output/price_path_seed0.png`. I settled the eight decisions
+left open in Phase 1 on 2026-11-05. The choices, alternatives and trade-offs
+are recorded below.
 
 ### 2.1 One tick is one agent arrival; 100 ticks make a day
 
@@ -1339,19 +1337,18 @@ trend-followers are net sellers in almost every crash."
   by the same code path (`regression_from_saved`, tested).
 * **Alternative not taken.** Choosing the family on the dispersion of the
   best (hinge) model instead of the linear one would avoid the misleading
-  trigger; it changes the rule in 4.4, which is a decision for the author (PROGRESS).
+  trigger, but I kept the rule in 4.4 (see PROGRESS).
 
 ---
 
 ## Phase 5 specification (adopted 2026-11-05; built 2026-11-06, see "Phase 5 build" below): loss-averse trend-followers and circuit breaker
 
-Recorded 2026-11-05 from the decisions taken. Phase 4 (above) is the
-trend-follower share experiment; this section specifies the phase after
-it. Nothing here is implemented; items marked *open* still need a decision
-answer before code is written. Parameter values assume the Phase 3b
-calibration once it is final.
+I recorded this plan on 2026-11-05, before implementing Phase 5. Phase 4
+(above) is the trend-follower share experiment. Items marked *open* were
+still undecided at the time; the later build entries record the final
+choices. Parameter values were to use the completed Phase 3b calibration.
 
-### P.0 Answers to the open items (2026-11-05)
+### P.0 Decisions on the open items (2026-11-05)
 
 1. **How loss aversion enters the decision: utility choice (P.2 option 3).**
    The loss-averse trend-follower chooses buy, hold or sell by comparing
@@ -1449,8 +1446,8 @@ and after a halt apart from expiries; Level 3 halting to the end of the day.
 
 ### P.5 Decisions before Phase 6 (2026-11-06)
 
-Every recommendation open was accepted after the Phase 5 build and the
-Phase 4 rerun.
+After the Phase 5 build and the Phase 4 rerun, I settled the remaining
+choices as follows.
 
 1. **Trend horizon.** I kept `L_max = 1` (option a in 3b.5). The model
    is not recalibrated; the paper calls the trend-followers one-day
@@ -1691,8 +1688,8 @@ leaving, which is the disposition effect operating, but it also means the
 way as the trend-followers' wealth share in 3b.4.
 
 This follows from the adopted rule (P.2, `sigma` fixed at 0.0114, not
-calibrated) and the calibrated parameters, so nothing was changed. It is
-to decide before Phase 6 (PROGRESS, flags). Options: (a) keep it
+calibrated) and the calibrated parameters, so I left the rule unchanged
+at this stage. Before Phase 6, I considered these options (resolved in P.5): (a) keep it
 and report the loss-averse agents' share of shares held and of activity
 alongside the headcount share, as for wealth in 3b.4; (b) set the belief
 `sigma` to the scale of the agents' own signal, for example the standard

@@ -53,7 +53,7 @@ def test_value_function_concave_in_gains_convex_in_losses():
 
 # -- decision rule -----------------------------------------------------------
 
-# Adopted pattern (2026-11-06): rows are g = log(p / c), columns
+# Expected choice pattern (2026-11-06): rows are g = log(p / c), columns
 # r_hat / sigma = -1, -0.25, 0, +0.25, +0.5.
 TABLE = {
     -0.15: "SSBBB",

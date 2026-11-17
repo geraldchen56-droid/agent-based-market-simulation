@@ -1,9 +1,7 @@
 # Progress
 
-Start here. It says where the project stands,
-what has been decided, and what comes next, so the whole repository does
-not need to be re-read. Details of every decision are in `DESIGN_LOG.md`;
-the full build specification is the project specification.
+I use this file to track progress, record decisions and list the remaining
+work. The reasoning behind each modelling choice is in `DESIGN_LOG.md`.
 
 ## Phase status
 
@@ -23,9 +21,9 @@ and circuit breaker moved to Phase 5.
 | 7 | plots.py, full README, final documentation | **Done** (2026-11-06; 11 figures in `figures/`; 285 tests pass, 2 skip; DESIGN_LOG "Phase 7" 7.1-7.7) |
 
 **The build is complete.** There is no Phase 8; what remains is the paper
-(see "Open questions" and "Flags").
+(see "Open questions" and "Issues to address in the paper").
 
-## Decisions already made (settled; revisit only deliberately)
+## Modelling decisions
 
 Phase 1 (adopted 2026-11-05): market-order remainder discarded
 (immediate-or-cancel); self-trades prevented by cancelling the agent's own
@@ -184,7 +182,7 @@ unadjusted comparisons. Full write-up: DESIGN_LOG 6.5.
 
 ## Decisions before Phase 6 (2026-11-06; DESIGN_LOG P.5)
 
-All recommendations were accepted:
+I settled on the following settings before Phase 6:
 
 1. **`L_max = 1` accepted** (3b.5 option a). No recalibration; the paper
    describes the trend-followers as one-day momentum traders.
@@ -205,7 +203,7 @@ All recommendations were accepted:
 5. **Overdispersion rule unchanged:** the 4.11 Poisson fallback stays; 4.4
    is not changed.
 
-## Flags
+## Issues to address in the paper
 
 * **Phase 6: the share effect is U-shaped, not linear (DESIGN_LOG 6.5).**
   The adopted linear headline is null; the paper leads with the paired
@@ -231,7 +229,7 @@ All recommendations were accepted:
   real 0.33 at lag 5, 0.17 at lag 30). The baseline now crashes less often
   than the S&P 500 (0.43 vs 0.77 per 1,000 days).
 * The undefined-mid penalty in the calibration objective (DESIGN_LOG 3.7)
-  is a Phase 3 addition not in the adopted list.
+  was added in Phase 3 after the initial decisions.
 * The S&P 500 file came from a public mirror and is not in the repository;
   the recalibration reused the saved targets. If the paper needs a citable
   source I'll replace it with my own download (`data/README.md`) and rerun
@@ -306,7 +304,7 @@ Phase 7 (`python plots.py`, about 5 s; `--list` for sources and captions):
 | `figures/figA1_example_paths` to `figA5_crash_order_flow` (`.pdf`, `.png`) | Paper figures; README "Figures" lists them |
 | `figures/captions.md` | Each figure's source files and draft caption |
 
-## Extensions (not to be built unless needed)
+## Possible extensions
 
 * Make `fundamental.daily_volatility` or `order_lifetime_days` free in the
   calibration (both act on the return autocorrelation).
